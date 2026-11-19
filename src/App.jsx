@@ -12321,6 +12321,8 @@ async function markSeenBySocialWork(encounterId) {
         setIntakeTab={setIntakeTab}
         intakeForm={intakeForm}
         chartHistoryPatient={patients.find(patient => patient.id === (isEditingIntake ? editingPatientId : autoFilledMatchPatientId)) || null}
+        surveyClinicDate={isEditingIntake ? selectedEncounter?.clinicDate : formatClinicDate()}
+        canCollectSatisfaction={isLeadershipView && (!isEditingIntake || selectedEncounter?.clinicDate === formatClinicDate())}
         updateIntakeField={updateIntakeField}
         submitPatient={submitPatient}
         isSubmittingIntake={isSubmittingIntake}

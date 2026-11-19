@@ -1,7 +1,15 @@
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { isGeneralClinicEncounter } from "../constants.js";
+import SatisfactionIntake, { SatisfactionLock } from "./SatisfactionIntake.jsx";
 import { intakeClinicalHistory } from "../lib/intakeClinicalHistory.js";
 import { mentalHealthRegistrationEnabled } from "../utils/mentalHealthAvailability.js";
 import { latestPapHistory } from "../lib/papResults.js";
 import { isClinicResourceAvailable } from "../utils/clinicResourceEligibility";
+
+function openSurveyDialog(dialog) {
+  if (dialog && !dialog.open) dialog.showModal();
+}
 
 export default function IntakeModal({
   showIntakeModal,
@@ -20,7 +28,40 @@ export default function IntakeModal({
   clinicResourceSettings = [],
   programEntries = [],
   chartHistoryPatient = null,
+  surveyClinicDate,
+  canCollectSatisfaction = false,
 }) {
+  const [surveyIndicator, setSurveyIndicator] = useState(null);
+  const surveyPatientId = chartHistoryPatient?.id;
+  const surveyKey = `${surveyPatientId}:${surveyClinicDate}`;
+  const canShowSurvey = canCollectSatisfaction && surveyPatientId && surveyClinicDate
+    && intakeForm.newReturning === "Returning" && isGeneralClinicEncounter({ visitType: intakeForm.visitType })
+    && (!intakeForm.visitLocation || intakeForm.visitLocation === "In Clinic");
+  const surveyStatus = surveyIndicator?.key === surveyKey ? surveyIndicator.status : "ready";
+  const setSurveyStatus = useCallback(status => {
+    setSurveyIndicator({ key: surveyKey, status });
+  }, [surveyKey]);
+  const surveyTab = 5;
+  const showingSurvey = canShowSurvey && intakeTab === surveyTab;
+  useEffect(() => {
+    if (!showIntakeModal || !canShowSurvey || showingSurvey || surveyStatus === "complete") return;
+    let active = true;
+    supabase.rpc("patient_satisfaction_intake", {
+      target_patient_id: surveyPatientId,
+      collection_date: surveyClinicDate,
+    }).then(({ data }) => {
+      if (!active || !data) return;
+      if (data.complete) setSurveyStatus("complete");
+      else if (!data.priorVisitDate) setSurveyStatus("missing");
+    });
+    return () => { active = false; };
+  }, [showIntakeModal, canShowSurvey, showingSurvey, surveyStatus, surveyPatientId, surveyClinicDate, setSurveyStatus]);
+
+  const surveyColor = {
+    complete: "bg-emerald-100 text-emerald-900 border-emerald-300",
+    missing: "bg-red-100 text-red-900 border-red-300",
+    ready: "bg-slate-100 text-slate-700 border-slate-300",
+  }[surveyStatus];
   const SEX_OPTIONS = ["Male", "Female", "Other", "Prefer not to say"];
 
   const TABS = [
@@ -130,6 +171,22 @@ function renderExistingProgramWarning(programType) {
   );
 }
 
+  if (showingSurvey) {
+    return (
+      <dialog ref={openSurveyDialog} key={surveyKey} aria-labelledby="patient-survey-title"
+        onCancel={event => event.preventDefault()}
+        className="fixed inset-0 m-auto max-h-[95dvh] w-11/12 max-w-4xl overflow-hidden rounded-2xl bg-white p-0 shadow-2xl backdrop:bg-black/40 open:flex open:flex-col">
+        <div className="border-b px-6 py-4">
+          <h2 id="patient-survey-title" className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold ${surveyColor}`}>
+            <SatisfactionLock /> Satisfaction Survey
+          </h2>
+        </div>
+        <SatisfactionIntake patientId={surveyPatientId} clinicDate={surveyClinicDate}
+          onStatus={setSurveyStatus} onReturn={() => setIntakeTab(4)} />
+      </dialog>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4 sm:p-6">
       <div className="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -165,6 +222,14 @@ function renderExistingProgramWarning(programType) {
                 {tab}
               </button>
             ))}
+            {canShowSurvey && (
+              <button type="button" onClick={() => setIntakeTab(surveyTab)}
+                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium ${surveyColor}`}>
+                <SatisfactionLock /> Satisfaction Survey
+                {surveyStatus === "complete" && <span className="text-xs font-semibold">Complete</span>}
+                {surveyStatus === "missing" && <span className="sr-only">Missing information</span>}
+              </button>
+            )}
           </div>
         </div>
 
@@ -872,7 +937,7 @@ function renderExistingProgramWarning(programType) {
             </button>
 
             <button
-              onClick={() => setIntakeTab((prev) => Math.min(4, prev + 1))}
+              onClick={() => setIntakeTab((prev) => Math.min(canShowSurvey ? surveyTab : 4, prev + 1))}
               className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Next

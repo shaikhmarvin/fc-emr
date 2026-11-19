@@ -1,3 +1,4 @@
+import SatisfactionResearch from "./SatisfactionResearch.jsx";
 import ResearchVisitSearch from "./ResearchVisitSearch.jsx";
 import SpecialtyAnalytics from "./SpecialtyAnalytics.jsx";
 import { patientsForClinicEvent } from "../utils/clinicEvents.js";
@@ -303,15 +304,15 @@ export default function ResearchView({ isActive = true, patients = [], programEn
         <div className="research-header">
           <div>
             <h2 className="text-xl font-semibold text-slate-900">Research</h2>
-            <p className="mt-1 max-w-3xl text-sm text-slate-600">Language, disease, transportation, screening, and return analyses include general-clinic visits only. Refill visits appear separately in pharmacy use and wait-time comparisons. Currently fired patients are excluded from every tracker tab and included again when their fired status is cleared. HTN+ and DM+ carry forward from the patient chronic-condition profile or general-clinic intakes.</p>
+            {study !== "satisfaction" && <p className="mt-1 max-w-3xl text-sm text-slate-600">Language, disease, transportation, screening, and return analyses include general-clinic visits only. Refill visits appear separately in pharmacy use and wait-time comparisons. Currently fired patients are excluded from every tracker tab and included again when their fired status is cleared. HTN+ and DM+ carry forward from the patient chronic-condition profile or general-clinic intakes.</p>}
           </div>
           <div className="research-filters">
-            <label className="text-xs font-semibold text-slate-600">Clinic statistics
+            {study !== "satisfaction" && <label className="text-xs font-semibold text-slate-600">Clinic statistics
               <select value={clinicEvent} onChange={(event) => { setClinicEvent(event.target.value); setDailyPage(0); setDrilldown(null); }} className="mt-1 block w-full rounded-lg border p-2">
                 <option value="">Regular clinic</option>
                 <option value="womens_health_day">Women's Health Day</option>
               </select>
-            </label>
+            </label>}
             {isResearchOwner ? (
               <button type="button" onClick={() => onLeadershipAccessChange?.(!leadershipAccessEnabled)} className={`rounded-lg border px-3 py-2 text-sm font-semibold sm:col-span-2 ${leadershipAccessEnabled ? "border-amber-300 bg-amber-50 text-amber-800" : "border-blue-300 bg-blue-50 text-blue-800"}`}>
                 {leadershipAccessEnabled ? "Make Private to Me" : "Make Public to Leadership"}
@@ -324,11 +325,14 @@ export default function ResearchView({ isActive = true, patients = [], programEn
 
         {startDate && endDate && startDate > endDate && <p role="alert" className="text-sm text-red-700">Choose a From date on or before the Through date.</p>}
         <nav aria-label="Research studies" className="research-navigation">
-          {[["patients", "Patients & returns"], ["chronic", "Chronic conditions management"], ["access", "Language & access"], ["times", "Visit times"], ["pharmacy", "Pharmacy & refills"], ["screening", "Screening"], ["visit-search", "Visit search"], ["specialty", "Specialty tracker"]].map(([key, label]) => (
+          {[["patients", "Patients & returns"], ["chronic", "Chronic conditions management"], ["access", "Language & access"], ["times", "Visit times"], ["pharmacy", "Pharmacy & refills"], ["screening", "Screening"], ["visit-search", "Visit search"], ["specialty", "Specialty tracker"], ["satisfaction", "Satisfaction Survey"]].map(([key, label]) => (
             <button key={key} type="button" aria-current={study === key ? "page" : undefined} aria-controls="research-study-panel" onClick={() => { setStudy(key); setDailyPage(0); }} className={study === key ? "research-nav-active" : ""}>{label}</button>
           ))}
         </nav>
         <div id="research-study-panel" className="research-study-panel">
+        {isActive && study === "satisfaction" && (!startDate || !endDate || startDate <= endDate) && (
+          <SatisfactionResearch key={`${startDate}:${endDate}`} startDate={startDate} endDate={endDate} />
+        )}
         <div hidden={study !== "visit-search"}>
           <ResearchVisitSearch patients={patients} startDate={startDate} endDate={endDate} clinicEvent={clinicEvent} eventDate={womensHealthEventDate} onInspect={setDrilldown} />
         </div>
