@@ -45,6 +45,8 @@ export default function ResearchView({ isActive = true, patients = [], programEn
   const [startDate, setStartDate] = useState(`${today.slice(0, 4)}-01-01`);
   const [endDate, setEndDate] = useState(today);
   const [drilldown, setDrilldown] = useState(null);
+  const [socialWorkNotePopup, setSocialWorkNotePopup] = useState(null);
+  const socialWorkNoteDialogRef = useRef(null);
   const [detailSort, setDetailSort] = useState('newest');
   const sortedDetailRows = useMemo(() => sortResearchDetails(drilldown?.rows || [], detailSort), [drilldown, detailSort]);
   const patientsById = useMemo(() => new Map(patients.map(patient => [String(patient.id), patient])), [patients]);
@@ -62,6 +64,30 @@ export default function ResearchView({ isActive = true, patients = [], programEn
           onClick={() => onOpenPatientChart(patient.id, visit.id)}
         >{visits.length > 1 ? `Open visit ${index + 1}` : "Open visit"}</button>
       ))}
+    </div>;
+  }
+
+  function renderSocialWork(row) {
+    const patient = patientsById.get(String(row.patientId));
+    const ids = new Set((row.encounterIds || [row.encounterId]).filter(id => id != null).map(String));
+    const notes = (patient?.socialWorkNotes || []).filter(note =>
+      note.encounterId != null && ids.has(String(note.encounterId)) && note.noteText?.trim()
+    );
+    const status = row.socialWorkSeenAt
+      ? new Date(row.socialWorkSeenAt).toLocaleString([], {
+        timeZone: "America/Chicago", dateStyle: "medium", timeStyle: "short",
+      })
+      : row.socialWorkSeen ? "Seen (time unrecorded)" : "No seen status recorded";
+
+    return <div className="space-y-2">
+      <div>{status}</div>
+      {notes.length > 0 && (
+        <button type="button" className="font-semibold text-blue-700 hover:underline"
+          onClick={() => setSocialWorkNotePopup({ patient: row.patient, date: row.date, notes })}
+        >
+          {notes.length === 1 ? "View social work note" : `View social work notes (${notes.length})`}
+        </button>
+      )}
     </div>;
   }
 
@@ -83,6 +109,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
     ...(drilldown?.visitSearch ? [
       ["Recorded sex", row => row.sex || "Unknown"],
       ["Age at visit", row => row.age ?? "Unknown"],
+      ...(drilldown.showSocialWork ? [["Social work", renderSocialWork]] : []),
       ["Chief complaint", row => row.value],
       ["Matching lab results", row => row.source],
     ] : [
@@ -111,6 +138,17 @@ export default function ResearchView({ isActive = true, patients = [], programEn
       previousFocus?.focus({ preventScroll: true });
     };
   }, [drilldown, isActive]);
+
+  useEffect(() => {
+    const dialog = socialWorkNoteDialogRef.current;
+    if (!dialog || !drilldown || !isActive) return;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      trigger?.focus({ preventScroll: true });
+    };
+  }, [socialWorkNotePopup, drilldown, isActive]);
 
   const [attendingArrivals, setAttendingArrivals] = useState({});
   const [arrivalError, setArrivalError] = useState("");
@@ -221,6 +259,44 @@ export default function ResearchView({ isActive = true, patients = [], programEn
               )}
             </div>
           </div>
+          {socialWorkNotePopup && (
+            <dialog
+              ref={socialWorkNoteDialogRef}
+              aria-labelledby="research-social-work-note-title"
+              className="m-auto w-[calc(100%_-_2rem)] max-w-lg overflow-hidden rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/40"
+              onCancel={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                setSocialWorkNotePopup(null);
+              }}
+              onClick={event => {
+                event.stopPropagation();
+                if (event.target === event.currentTarget) setSocialWorkNotePopup(null);
+              }}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
+                <div>
+                  <h3 id="research-social-work-note-title" className="text-base font-bold">
+                    {socialWorkNotePopup.notes.length === 1 ? "Social work note" : "Social work notes"}
+                  </h3>
+                  <p className="text-sm text-slate-600">{socialWorkNotePopup.patient} · {socialWorkNotePopup.date}</p>
+                </div>
+                <button type="button" onClick={() => setSocialWorkNotePopup(null)}
+                  className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"
+                >Close</button>
+              </div>
+              <div className="max-h-[60dvh] space-y-3 overflow-y-auto px-4 py-3" tabIndex={0} role="region" aria-label="Social work note text">
+                {socialWorkNotePopup.notes.map(note => (
+                  <article key={note.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-xs font-semibold text-slate-600">
+                      {note.status === "completed" ? "Completed" : "Draft"}
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">{note.noteText}</p>
+                  </article>
+                ))}
+              </div>
+            </dialog>
+          )}
         </dialog>
       ) : null}
       <div className="min-w-0 rounded-2xl bg-white p-3 shadow sm:p-4 lg:p-5">

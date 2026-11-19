@@ -27,14 +27,16 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
   const [complaintQuery, setComplaintQuery] = useState("");
   const [labQuery, setLabQuery] = useState("");
   const [labPanel, setLabPanel] = useState("");
+  const [socialWorkStatus, setSocialWorkStatus] = useState("");
   const [minAge, setMinAge] = useState("");
   const [maxAge, setMaxAge] = useState("");
   const [outcome, setOutcome] = useState(outcomes[0][0]);
   const hasLabQuery = Boolean(labPanel) || /[a-z0-9]/i.test(labQuery);
-  const hasQuery = hasLabQuery || /[a-z0-9]/i.test(complaintQuery);
+  const hasTextOrLabQuery = hasLabQuery || /[a-z0-9]/i.test(complaintQuery);
+  const hasQuery = hasTextOrLabQuery || Boolean(socialWorkStatus);
   const countUnit = labPanel ? "visit days" : "visits";
-  const allRows = useMemo(() => hasQuery ? searchResearchVisits(patients, { startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel }) : [],
-    [patients, startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel, hasQuery]);
+  const allRows = useMemo(() => hasQuery ? searchResearchVisits(patients, { startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel, socialWorkStatus }) : [],
+    [patients, startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel, socialWorkStatus, hasQuery]);
   const firstAge = minAge === "" ? 0 : Number(minAge);
   const lastAge = maxAge === "" ? Infinity : Number(maxAge);
   const invalidAgeRange = !Number.isInteger(firstAge) || firstAge < 0 ||
@@ -43,7 +45,7 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
     row => row.age !== null && row.age >= firstAge && row.age <= lastAge
   );
   const outcomeMatches = outcomes.find(([label]) => label === outcome)[1];
-  const matching = rows.filter(row => row.complaintMatch || row.labs.length);
+  const matching = hasTextOrLabQuery ? rows.filter(row => row.complaintMatch || row.labs.length) : rows;
   const womensHealth = clinicEvent === WOMENS_HEALTH_DAY;
   const women = rows.filter(row => row.sex === "Female");
   const testedWomen = women.filter(row => row.sameDayLab);
@@ -53,6 +55,7 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
     onInspect({
       title,
       visitSearch: true,
+      showSocialWork: Boolean(socialWorkStatus),
       summary: `${visits.length} ${countUnit} · ${uniquePatients(visits)} unique patients`,
       rows: visits.map(row => ({
         ...row,
@@ -77,7 +80,7 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
 
   return (
     <section aria-labelledby="research-visit-search-title" className="space-y-4">
-      <h2 id="research-visit-search-title" className="text-lg font-semibold text-slate-900">Chief complaint and lab search</h2>
+      <h2 id="research-visit-search-title" className="text-lg font-semibold text-slate-900">Visit search</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-sm font-semibold text-slate-700">Chief complaint
           <input type="search" value={complaintQuery} onChange={event => setComplaintQuery(event.target.value)} placeholder="e.g. STI, STD, exposure" className={inputClass} />
@@ -92,6 +95,14 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
           </select>
         </label>
       </div>
+      <label className="block max-w-xs text-sm font-semibold text-slate-700">Social work
+        <select value={socialWorkStatus} onChange={event => setSocialWorkStatus(event.target.value)} className={inputClass}>
+          <option value="">Any status</option>
+          <option value="seen">Seen by social work</option>
+          <option value="unrecorded">No social work visit recorded</option>
+        </select>
+      </label>
+      {socialWorkStatus && <p className="text-sm text-slate-600">Use From and Through to filter clinic visit dates. Social work status is based on the recorded visit flag or timestamp. This filter includes all non-cancelled visit types.</p>}
       {labPanel && <p className="text-sm text-slate-600">
         Grouped rates count each patient once per visit date. Any saved result for a test in the selected group counts as a match. Individual lab search terms can add tests to the search.
       </p>}
@@ -115,8 +126,13 @@ export default function ResearchVisitSearch({ patients, startDate, endDate, clin
         </fieldset>
         {invalidAgeRange && <p role="alert" className="text-sm text-red-700">Enter whole ages of zero or more, with the minimum on or below the maximum.</p>}
       </>}
-      {hasQuery && !invalidAgeRange && <>
-        <p className="text-sm text-slate-600">Rates use non-cancelled general visits in the selected clinic and date range, grouped by recorded sex. Complaint matches are based on the saved text. Lab matches include saved in-house results, results linked to the visit, and chart results collected on a date that can be attributed to the selected clinic.</p>
+      {hasQuery && !hasTextOrLabQuery && !invalidAgeRange && (
+        <p aria-live="polite" className="text-sm text-slate-700">
+          {matching.length ? countLink("Social work search results", matching, `View ${matching.length} ${countUnit} · ${uniquePatients(matching)} unique patients`) : "No visits match the selected social work filters."}
+        </p>
+      )}
+      {hasTextOrLabQuery && !invalidAgeRange && <>
+        <p className="text-sm text-slate-600">Rates use non-cancelled {socialWorkStatus ? "visits matching the social work filter" : "general visits"} in the selected clinic and date range, grouped by recorded sex. Complaint matches are based on the saved text. Lab matches include saved in-house results, results linked to the visit, and chart results collected on a date that can be attributed to the selected clinic.</p>
         <div className="rounded-xl border border-slate-200">
           <table className="research-table">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr>

@@ -16,7 +16,7 @@ function hasResult(entry) {
   return value != null && !/^(?:\s*|[-–—]+|n\/?a|pending|cancelled|canceled|not (?:done|performed|collected))$/i.test(String(value).trim());
 }
 
-export function searchResearchVisits(patients, { startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel = "" }) {
+export function searchResearchVisits(patients, { startDate, endDate, clinicEvent, eventDate, complaintQuery, labQuery, labPanel = "", socialWorkStatus = "" }) {
   const complaintTerms = termsFor(complaintQuery);
   const labTerms = termsFor(labQuery);
   const panel = labPanel ? getPanelLabDefinitions(labPanel) : [];
@@ -29,7 +29,7 @@ export function searchResearchVisits(patients, { startDate, endDate, clinicEvent
     const visits = (patient.encounters || []).filter(encounter => encounter.status !== "cancelled");
     const eligible = visits.filter(encounter => {
       const date = visitDate(encounter);
-      return isGeneralClinicEncounter(encounter) && date &&
+      return (socialWorkStatus || isGeneralClinicEncounter(encounter)) && date &&
         (!startDate || date >= startDate) && (!endDate || date <= endDate) &&
         isWomensHealthEncounter(encounter, eventDate) === (clinicEvent === WOMENS_HEALTH_DAY);
     });
@@ -66,6 +66,15 @@ export function searchResearchVisits(patients, { startDate, endDate, clinicEvent
     const patientDays = new Map();
     for (const encounter of eligible) {
       const date = visitDate(encounter);
+      const intake = encounter.intakeData || encounter.intake_data;
+      const socialWorkSeenAt = encounter.socialWorkSeenAt || encounter.social_work_seen_at ||
+        intake?.socialWorkSeenAt || intake?.social_work_seen_at;
+      const validSeenTime = socialWorkSeenAt && Number.isFinite(Date.parse(socialWorkSeenAt));
+      const socialWorkSeen = Boolean(validSeenTime) || [
+        encounter.socialWorkSeen, encounter.social_work_seen, intake?.socialWorkSeen, intake?.social_work_seen,
+      ].some(value => value === true || value === "true");
+      if ((socialWorkStatus === "seen" && !socialWorkSeen) ||
+          (socialWorkStatus === "unrecorded" && socialWorkSeen)) continue;
       const chiefComplaint = encounter.chiefComplaint || encounter.chief_complaint || "";
       const age = ageOnDate(patient.dob, date);
       const sex = String(patient.sex || "").trim().toLowerCase();
@@ -83,6 +92,8 @@ export function searchResearchVisits(patients, { startDate, endDate, clinicEvent
         age: age !== null && age >= 0 ? age : null,
         sex: sex === "female" ? "Female" : sex === "male" ? "Male" : "Other / unrecorded",
         chiefComplaint,
+        socialWorkSeen,
+        socialWorkSeenAt: validSeenTime ? socialWorkSeenAt : null,
         complaintMatch: matches(chiefComplaint, complaintTerms),
         labs: [...new Set(labs.map(result => result.label))],
         sameDayLab: labs.some(result => result.sameDay),
@@ -99,6 +110,8 @@ export function searchResearchVisits(patients, { startDate, endDate, clinicEvent
       day.encounterIds.push(row.encounterId);
       day.chiefComplaint = [...new Set([day.chiefComplaint, row.chiefComplaint].filter(Boolean))].join(" / ");
       day.complaintMatch ||= row.complaintMatch;
+      day.socialWorkSeen ||= row.socialWorkSeen;
+      day.socialWorkSeenAt ||= row.socialWorkSeenAt;
       day.labs = [...new Set([...day.labs, ...row.labs])];
       day.sameDayLab ||= row.sameDayLab;
     }
