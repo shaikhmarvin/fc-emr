@@ -1,3 +1,4 @@
+import { IN_HOUSE_LAB_CONFIG } from "../lib/inHouseLabConfig.js";
 import { downloadEncounterPdf } from "../utils/pdfGenerator.js";
 import { patientVitalHistory } from "../lib/vitals.js";
 import ChartLabResults from "./ChartLabResults.jsx";
@@ -12,6 +13,8 @@ import OphthalmologySoapForm from "./OphthalmologySoapForm";
 import logo from "../assets/free-clinic-logo.png";
 import { getClinicAlert } from "../utils/clinicAlerts";
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey } from "../constants";
+
+import { getPhysicalTherapyNotes } from "../utils/physicalTherapyNotes.js";
 
 const NOTE_TYPE_META = {
   medical: { label: "Medical", dot: "bg-blue-500", active: "border-blue-400 bg-blue-50 ring-blue-100" },
@@ -35,6 +38,38 @@ function getNoteTypeMeta(encounter) {
   const inferredType = encounter?.noteType ||
     (encounter?.specialtyType === "ophthalmology" ? "ophthalmology" : "medical");
   return NOTE_TYPE_META[inferredType] || NOTE_TYPE_META.medical;
+}
+
+function PhysicalTherapyNoteHistory({ patient, onOpenEncounter, onClose, normalizeClinicDate }) {
+  const notes = getPhysicalTherapyNotes(patient);
+  return (
+    <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-slate-900">Physical Therapy Note History</h3>
+          <p className="text-sm text-slate-600">All PT notes for this patient, newest first.</p>
+        </div>
+        {onClose ? <button type="button" onClick={onClose} className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-sm font-semibold text-emerald-900">Close</button> : null}
+      </div>
+      <div className="mt-3 max-h-[620px] space-y-3 overflow-y-auto">
+        {notes.length === 0 ? <p className="rounded-lg bg-white p-3 text-sm text-slate-500">No Physical Therapy notes have been added.</p> : notes.map((note) => (
+          <article key={note.id} className="rounded-xl border border-emerald-100 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <time className="text-sm font-semibold text-slate-800">{normalizeClinicDate ? normalizeClinicDate(note.clinicDate) : note.clinicDate}</time>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${note.disciplineNoteStatus === "completed" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{note.disciplineNoteStatus === "completed" ? "Completed" : "Draft"}</span>
+            </div>
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{note.groupNote || "No note text entered yet."}</p>
+            {note.disciplineNoteStatus === "completed" ? <div className="mt-3 border-t border-emerald-100 pt-3 text-sm text-emerald-900">
+              <p>Electronically signed by {note.disciplineSignerName || "Physical Therapist"}</p>
+              {note.disciplineSignedAt ? <p>{new Date(note.disciplineSignedAt).toLocaleString()}</p> : null}
+              {note.disciplineSignatureData ? <img src={note.disciplineSignatureData} alt="Physical therapist drawn signature" className="mt-2 h-16 max-w-full object-contain object-left" /> : null}
+            </div> : null}
+            {onOpenEncounter ? <button type="button" onClick={() => onOpenEncounter(patient.id, note.id)} className="mt-3 rounded-lg border border-emerald-300 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Open PT Note</button> : null}
+          </article>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function GroupNoteChart({
@@ -257,7 +292,7 @@ function GroupNoteChart({
             <div>
               <label htmlFor="group-note" className="block text-sm font-semibold text-slate-800">{meta.label} Note</label>
               <p className="mt-1 text-sm text-slate-500">Free-text discipline note. Autosaves after you pause typing; medical chart sections are intentionally hidden.</p>
-              <textarea id="group-note" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} readOnly={isPhysicalTherapyCompleted} className="mt-4 min-h-[420px] w-full rounded-xl border border-slate-300 p-4 text-base leading-7 read-only:bg-slate-50 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" placeholder={`Write the ${meta.label.toLowerCase()} note here...`} />
+              <textarea id="group-note" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} readOnly={isPhysicalTherapyCompleted || !canCreate} className="mt-4 min-h-[420px] w-full rounded-xl border border-slate-300 p-4 text-base leading-7 read-only:bg-slate-50 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" placeholder={`Write the ${meta.label.toLowerCase()} note here...`} />
               {isPhysicalTherapyCompleted ? (
                 <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="font-semibold text-emerald-900">Electronically signed by {encounter.disciplineSignerName || "Physical Therapist"}</p>
@@ -269,14 +304,15 @@ function GroupNoteChart({
                 {canDeletePhysicalTherapy ? <button type="button" onClick={() => onDeletePhysicalTherapyNote(encounter.id)} disabled={saving} className="rounded-lg border border-red-300 px-5 py-2.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Delete PT Note</button> : null}
                 {isPhysicalTherapyCompleted ? <button type="button" onClick={onExportPdf} className="rounded-lg border border-emerald-600 px-5 py-2.5 font-semibold text-emerald-800">Export Signed PDF</button> : null}
                 {!isPhysicalTherapyCompleted && canCompletePhysicalTherapy ? <button type="button" onClick={completePhysicalTherapyNote} disabled={saving || !noteDraft.trim()} className="rounded-lg bg-emerald-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">Complete Note</button> : null}
-                {!isPhysicalTherapyCompleted ? <button type="button" onClick={saveNote} disabled={saving} className="rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{saving ? "Saving..." : "Save Note"}</button> : null}
+                {!isPhysicalTherapyCompleted && canCreate ? <button type="button" onClick={saveNote} disabled={saving} className="rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{saving ? "Saving..." : "Save Note"}</button> : null}
               </div>
             </div>
           )}
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow">
-          <h3 className="font-semibold text-slate-900">Visit Timeline</h3>
+          <PhysicalTherapyNoteHistory patient={patient} onOpenEncounter={onOpenEncounter} normalizeClinicDate={normalizeClinicDate} />
+          <h3 className="mt-4 font-semibold text-slate-900">Visit Timeline</h3>
           <div className="mt-3 max-h-[620px] space-y-2 overflow-y-auto">
             {encounters.map((item, index) => {
               const itemMeta = getNoteTypeMeta(item);
@@ -307,6 +343,7 @@ export default function ChartView({
   selectedEncounterId,
   normalizeClinicDate,
   onBackToPatients,
+  backToTracker,
   startNewEncounter,
   deleteEncounter,
   canStartEncounter,
@@ -380,6 +417,7 @@ export default function ChartView({
   auditLoading,
   soapAuthorName,
   upperLevelSignerName,
+  residentSignerName,
   attendingSignerName,
   activeStudents,
   activeUpperLevels,
@@ -422,7 +460,9 @@ export default function ChartView({
         return "Submitted to upper level";
       case "soap_submitted_attending":
         return "Submitted to attending";
-      case "soap_signed_upper":
+      case "soap_signed_resident":
+          return "Signed by resident";
+        case "soap_signed_upper":
         return "Signed by upper level";
       case "soap_signed_attending":
         return "Signed by attending";
@@ -545,52 +585,6 @@ export default function ChartView({
     "Other",
   ];
 
-  const IN_HOUSE_LAB_CONFIG = [
-    { group: "Chemistry / Renal", label: "Sodium", path: ["istat", "na"] },
-    { group: "Chemistry / Renal", label: "Potassium", path: ["istat", "k"] },
-    { group: "Chemistry / Renal", label: "Chloride", path: ["istat", "cl"] },
-    { group: "Chemistry / Renal", label: "Ionized Calcium", path: ["istat", "ica"] },
-    { group: "Diabetes", label: "Glucose", path: ["istat", "glucose"] },
-    { group: "Chemistry / Renal", label: "TCO2", path: ["istat", "tco2"] },
-    { group: "Chemistry / Renal", label: "BUN", path: ["istat", "bun"] },
-    { group: "Chemistry / Renal", label: "Creatinine", path: ["istat", "creatinine"] },
-    { group: "CBC", label: "Hematocrit", path: ["istat", "hct"] },
-    { group: "CBC", label: "Hemoglobin", path: ["istat", "hgb"] },
-    { group: "Chemistry / Renal", label: "Anion Gap", path: ["istat", "anionGap"] },
-
-    { group: "Diabetes", label: "Blood Glucose", path: ["core", "bloodGlucose"] },
-    { group: "Diabetes", label: "A1c", path: ["core", "a1c"] },
-    { group: "Infectious", label: "HIV", path: ["core", "hiv"] },
-
-    { group: "Lipids", label: "Total Cholesterol", path: ["lipids", "totalCholesterol"] },
-    { group: "Lipids", label: "Triglycerides", path: ["lipids", "triglycerides"] },
-    { group: "Lipids", label: "HDL", path: ["lipids", "hdl"] },
-    { group: "Lipids", label: "LDL", path: ["lipids", "ldl"] },
-    { group: "Lipids", label: "TC / HDL", path: ["lipids", "tcHdl"] },
-
-    { group: "Urine", label: "Urine Albumin", path: ["microalbumin", "albumin"] },
-    { group: "Urine", label: "Urine Creatinine", path: ["microalbumin", "creatinine"] },
-    { group: "Urine", label: "Albumin / Creatinine Ratio", path: ["microalbumin", "acRatio"] },
-
-    { group: "Urine", label: "Leukocytes", path: ["urinalysis", "leukocytes"] },
-    { group: "Urine", label: "Nitrite", path: ["urinalysis", "nitrite"] },
-    { group: "Urine", label: "Urobilinogen", path: ["urinalysis", "urobilinogen"] },
-    { group: "Urine", label: "Protein", path: ["urinalysis", "protein"] },
-    { group: "Urine", label: "pH", path: ["urinalysis", "ph"] },
-    { group: "Urine", label: "Blood", path: ["urinalysis", "blood"] },
-    { group: "Urine", label: "Specific Gravity", path: ["urinalysis", "specificGravity"] },
-    { group: "Urine", label: "Ketones", path: ["urinalysis", "ketones"] },
-    { group: "Urine", label: "Bilirubin", path: ["urinalysis", "bilirubin"] },
-    { group: "Urine", label: "Urine Glucose", path: ["urinalysis", "glucose"] },
-
-    { group: "Infectious", label: "Flu", path: ["rapid", "flu"] },
-    { group: "Infectious", label: "Strep", path: ["rapid", "strep"] },
-    { group: "Other", label: "Guaiac", path: ["rapid", "guaiac"] },
-    { group: "Other", label: "HCG", path: ["rapid", "hcg"] },
-    { group: "Other", label: "Mono", path: ["rapid", "mono"] },
-
-    { group: "Other", label: "Nursing Notes", path: ["nursingNotes"] },
-  ];
 
   function getNestedValue(obj, path = []) {
     return path.reduce((acc, key) => {
@@ -985,7 +979,7 @@ export default function ChartView({
       case "draft":
         return { label: "Draft", color: "bg-slate-200 text-slate-700" };
       case "awaiting_upper":
-        return { label: "Awaiting Upper Level", color: "bg-yellow-100 text-yellow-800" };
+        return { label: "Awaiting Upper Level / Resident", color: "bg-yellow-100 text-yellow-800" };
       case "awaiting_attending":
         return { label: "Awaiting Attending", color: "bg-blue-100 text-blue-800" };
       case "signed":
@@ -1095,6 +1089,7 @@ export default function ChartView({
   const [showSignModal, setShowSignModal] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const [showSocialWorkNotes, setShowSocialWorkNotes] = useState(false);
+  const [showPhysicalTherapyNotes, setShowPhysicalTherapyNotes] = useState(false);
   const [showFiredStartWarning, setShowFiredStartWarning] = useState(false);
   const [selectedAttendingId, setSelectedAttendingId] = useState("");
   const [openAssignmentMenu, setOpenAssignmentMenu] = useState(null);
@@ -1359,7 +1354,7 @@ export default function ChartView({
 
     await downloadEncounterPdf({
       patient: selectedPatient,
-      encounter: selectedEncounter,
+      encounter: { ...selectedEncounter, residentSignerName },
       sortedMedications,
       logoSrc: logo,
       getFullPatientName,
@@ -1693,7 +1688,7 @@ function getSelectedRoomOptionClass() {
         onClick={onBackToPatients}
         className="text-blue-600 hover:underline"
       >
-        ← Back to Patients
+        ← {backToTracker ? "Back to Clinic Tracker" : "Back to Patients"}
       </button>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="rounded-2xl bg-white p-3 shadow sm:p-4">
@@ -1818,6 +1813,10 @@ function getSelectedRoomOptionClass() {
           Social Work Notes ({(selectedPatient.socialWorkNotes || []).length})
         </button>
 
+        <button type="button" onClick={() => setShowPhysicalTherapyNotes((current) => !current)} className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">
+          Physical Therapy Notes ({getPhysicalTherapyNotes(selectedPatient).length})
+        </button>
+
         {canStartEncounter ? (
           <button
             onClick={() => {
@@ -1848,6 +1847,8 @@ function getSelectedRoomOptionClass() {
           </button>
         ) : null}
       </div>
+
+      {showPhysicalTherapyNotes ? <PhysicalTherapyNoteHistory patient={selectedPatient} onOpenEncounter={openPatientChart} onClose={() => setShowPhysicalTherapyNotes(false)} normalizeClinicDate={normalizeClinicDate} /> : null}
 
       {showSocialWorkNotes ? (
         <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-sm">
@@ -3016,7 +3017,8 @@ function getSelectedRoomOptionClass() {
                 {isOphtho && !isSoapLocked && <button type="button" onClick={onSubmitOphthoFinal} disabled={soapBusy} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit Final</button>}
                 {!isOphtho && canSubmitForUpperLevel ? <button type="button" onClick={submitSoapForUpperLevel} disabled={soapBusy} className="rounded-lg bg-violet-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit to Upper Level</button> : null}
                 {!isOphtho && canSubmitForAttending ? <button type="button" onClick={submitSoapForAttending} disabled={soapBusy} className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit to Attending</button> : null}
-                {!isOphtho && canSignAsUpperLevel ? <button type="button" onClick={signSoapAsUpperLevel} disabled={soapBusy} className="rounded-lg bg-purple-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Upper-Level Sign</button> : null}
+                {selectedEncounter?.residentSignedAt ? <p className="text-sm text-slate-600">Resident signed: {residentSignerName || "Unknown User"} · {new Date(selectedEncounter.residentSignedAt).toLocaleString()}</p> : null}
+                  {!isOphtho && canSignAsUpperLevel ? <button type="button" onClick={signSoapAsUpperLevel} disabled={soapBusy} className="rounded-lg bg-purple-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{userRole === "resident" ? "Resident Sign" : "Upper-Level Sign"}</button> : null}
                 {!isOphtho && canSignAsAttending ? <button type="button" onClick={signSoapAsAttending} disabled={soapBusy} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Attending Sign</button> : null}
                 {!isOphtho && canSignWithAttendingPin && activeAttendings?.length ? <button type="button" onClick={() => setShowSignModal(true)} disabled={soapBusy} className="rounded-lg border border-emerald-700 px-4 py-2 font-semibold text-emerald-800 disabled:opacity-50">Attending Sign with PIN</button> : null}
                 {canReopenSoap ? <button type="button" onClick={reopenSoapNote} disabled={soapBusy} className="rounded-lg border border-amber-500 px-4 py-2 font-semibold text-amber-800 disabled:opacity-50">Reopen Note</button> : null}

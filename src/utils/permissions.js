@@ -18,6 +18,7 @@ export function canPrescribe(role) {
   return (
     role === "student" ||
     role === "upper_level" ||
+    role === "resident" ||
     role === "attending" ||
     role === "leadership"
   );
@@ -27,6 +28,7 @@ export function canChart(role) {
   return (
     role === "student" ||
     role === "upper_level" ||
+    role === "resident" ||
     role === "attending" ||
     role === "leadership" ||
     role === "social_work" ||

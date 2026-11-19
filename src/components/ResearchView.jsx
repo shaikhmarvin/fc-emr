@@ -1,3 +1,4 @@
+import ResearchVisitSearch from "./ResearchVisitSearch.jsx";
 import SpecialtyAnalytics from "./SpecialtyAnalytics.jsx";
 import { patientsForClinicEvent } from "../utils/clinicEvents.js";
 import { fetchAttendingArrivals } from "../api/clinicStaffRoster.js";
@@ -46,6 +47,49 @@ export default function ResearchView({ isActive = true, patients = [], programEn
   const [drilldown, setDrilldown] = useState(null);
   const [detailSort, setDetailSort] = useState('newest');
   const sortedDetailRows = useMemo(() => sortResearchDetails(drilldown?.rows || [], detailSort), [drilldown, detailSort]);
+  const patientsById = useMemo(() => new Map(patients.map(patient => [String(patient.id), patient])), [patients]);
+
+  function renderVisitLinks(row) {
+    const patient = patientsById.get(String(row.patientId));
+    const ids = new Set((row.encounterIds || [row.encounterId]).filter(id => id != null).map(String));
+    const visits = (patient?.encounters || []).filter(encounter => ids.has(String(encounter.id)));
+    if (!onOpenPatientChart || !visits.length) return "Visit unavailable";
+    return <div className="flex flex-col items-start gap-1">
+      {visits.map((visit, index) => (
+        <button key={visit.id} type="button"
+          className="font-semibold text-blue-700 hover:underline"
+          aria-label={`Open ${row.patient}'s visit on ${row.date}${visits.length > 1 ? `, visit ${index + 1}` : ""}`}
+          onClick={() => onOpenPatientChart(patient.id, visit.id)}
+        >{visits.length > 1 ? `Open visit ${index + 1}` : "Open visit"}</button>
+      ))}
+    </div>;
+  }
+
+  const detailColumns = [
+    ["Patient", row => row.patient],
+    ["Clinic date", row => drilldown?.visitSearch ? (
+      <div className="space-y-1">
+        <div>{row.date || "-"}</div>
+        {renderVisitLinks(row)}
+      </div>
+    ) : row.date || "-"],
+    ["MRN", row => {
+      const patient = patientsById.get(String(row.patientId)) ||
+        (row.encounterId != null && patients.find(item =>
+          item.encounters?.some(encounter => String(encounter.id) === String(row.encounterId))
+        ));
+      return patient?.mrn || "-";
+    }],
+    ...(drilldown?.visitSearch ? [
+      ["Recorded sex", row => row.sex || "Unknown"],
+      ["Age at visit", row => row.age ?? "Unknown"],
+      ["Chief complaint", row => row.value],
+      ["Matching lab results", row => row.source],
+    ] : [
+      ["Recorded value", row => row.value],
+      ["How recorded", row => row.source],
+    ]),
+  ];
   const [clinicEvent, setClinicEvent] = useState("");
   const [study, setStudy] = useState("patients");
   const [transportDiagnosis, setTransportDiagnosis] = useState("");
@@ -64,7 +108,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
       detailScrollRef.current = dialog.querySelector(".research-dialog-body").scrollTop;
       dialog.close();
       document.body.style.overflow = overflow;
-      previousFocus?.focus();
+      previousFocus?.focus({ preventScroll: true });
     };
   }, [drilldown, isActive]);
 
@@ -134,7 +178,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
         <dialog ref={dialogRef} aria-labelledby="research-detail-title" className="research-dialog" onCancel={() => setDrilldown(null)} onClick={(event) => { if (event.target === event.currentTarget) setDrilldown(null); }}>
           <div className="research-dialog-content" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-4">
-              <div><h2 id="research-detail-title" className="text-lg font-bold text-slate-900">{drilldown.title}</h2><p className="text-sm text-slate-500">{drilldown.rows.length} contributing data point(s).</p></div>
+              <div><h2 id="research-detail-title" className="text-lg font-bold text-slate-900">{drilldown.title}</h2><p className="text-sm text-slate-500">{drilldown.visitSearch ? drilldown.summary : `${drilldown.rows.length} contributing data point(s).`}</p></div>
               <button type="button" onClick={() => setDrilldown(null)} className="shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700">Close</button>
             </div>
             <div className="border-b border-slate-200 p-4"><ResearchDetailSort value={detailSort} onChange={setDetailSort} /></div>
@@ -159,7 +203,22 @@ export default function ResearchView({ isActive = true, patients = [], programEn
                     </tr>;
                   })}</tbody>
                 </table>
-              ) : (<table className="research-table"><thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Patient</th><th className="px-4 py-3">Clinic date</th><th className="px-4 py-3">Encounter</th><th className="px-4 py-3">Recorded value</th><th className="px-4 py-3">How recorded</th></tr></thead><tbody className="divide-y divide-slate-200">{sortedDetailRows.map((row, index) => <tr key={`${row.encounterId}-${index}`}><td data-label="Patient" className="px-4 py-3 font-medium text-slate-900">{row.patient}</td><td data-label="Clinic date" className="whitespace-nowrap px-4 py-3">{row.date || "—"}</td><td data-label="Encounter" className="px-4 py-3 text-xs text-slate-500">{row.encounterId || "—"}</td><td data-label="Recorded value" className="px-4 py-3">{row.value}</td><td data-label="How recorded" className="px-4 py-3 text-slate-600">{row.source}</td></tr>)}</tbody></table>)}
+              ) : (
+                <table className="research-table">
+                  <thead className="sticky top-0 bg-slate-50 text-xs uppercase text-slate-500"><tr>
+                    {detailColumns.map(([label]) => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}
+                  </tr></thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {sortedDetailRows.map((row, index) => (
+                      <tr key={`${row.encounterId}-${index}`}>
+                        {detailColumns.map(([label, display]) => (
+                          <td key={label} data-label={label} className="break-words px-4 py-3">{display(row)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         </dialog>
@@ -189,11 +248,14 @@ export default function ResearchView({ isActive = true, patients = [], programEn
 
         {startDate && endDate && startDate > endDate && <p role="alert" className="text-sm text-red-700">Choose a From date on or before the Through date.</p>}
         <nav aria-label="Research studies" className="research-navigation">
-          {[["patients", "Patients & returns"], ["chronic", "Chronic conditions management"], ["access", "Language & access"], ["times", "Visit times"], ["pharmacy", "Pharmacy & refills"], ["screening", "Screening"], ["specialty", "Specialty tracker"]].map(([key, label]) => (
+          {[["patients", "Patients & returns"], ["chronic", "Chronic conditions management"], ["access", "Language & access"], ["times", "Visit times"], ["pharmacy", "Pharmacy & refills"], ["screening", "Screening"], ["visit-search", "Visit search"], ["specialty", "Specialty tracker"]].map(([key, label]) => (
             <button key={key} type="button" aria-current={study === key ? "page" : undefined} aria-controls="research-study-panel" onClick={() => { setStudy(key); setDailyPage(0); }} className={study === key ? "research-nav-active" : ""}>{label}</button>
           ))}
         </nav>
         <div id="research-study-panel" className="research-study-panel">
+        <div hidden={study !== "visit-search"}>
+          <ResearchVisitSearch patients={patients} startDate={startDate} endDate={endDate} clinicEvent={clinicEvent} eventDate={womensHealthEventDate} onInspect={setDrilldown} />
+        </div>
         <ResearchStudies key={`${clinicEvent}-${startDate}-${endDate}`} report={report} study={study} onInspect={setDrilldown}>
           {study === "patients" && (
             <div className="mt-6 min-w-0 rounded-xl border border-slate-200 p-4">

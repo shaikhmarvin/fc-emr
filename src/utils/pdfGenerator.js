@@ -618,7 +618,7 @@ async function buildEncounterPdfDoc({
     ? `Physical Therapist: ${normalizeText(encounter?.disciplineSignerName || soapAuthorName)} | Electronically signed: ${normalizeText(encounter?.disciplineSignedAt ? new Date(encounter.disciplineSignedAt).toLocaleString() : "Pending")}`
     : isSocialWorkNote
       ? `Completed: ${normalizeText(encounter?.disciplineSignedAt ? new Date(encounter.disciplineSignedAt).toLocaleString() : "Completed")}`
-      : `Student: ${normalizeText(soapAuthorName)} | Upper Level: ${isSigned ? normalizeText(upperLevelSignerName) : "Pending"} | Attending: ${isSigned ? normalizeText(attendingSignerName) : "Pending"}`;
+      : `Author: ${normalizeText(soapAuthorName)} | Upper Level: ${normalizeText(upperLevelSignerName || "Pending")} | Resident: ${normalizeText(encounter?.residentSignedBy ? (encounter.residentSignerName || "Signed") : "Pending")} | Attending: ${isSigned ? normalizeText(attendingSignerName) : "Pending"}`;
   y = drawWrappedLine(
     doc,
     isPhysicalTherapyNote ? "Electronic Signature" : (isSocialWorkNote ? "Note Status" : "Signatures"),

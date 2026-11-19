@@ -170,6 +170,7 @@ export default function AppSidebar({
                 {(isLeadershipView ||
                   userRole === "undergraduate" ||
                   userRole === "upper_level" ||
+    userRole === "resident" ||
                   userRole === "attending" ||
                   canRefillAccess) && (
                     <button

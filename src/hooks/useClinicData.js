@@ -126,6 +126,8 @@ function buildPatientMap(patientsData, encountersData, medicationsData, allergie
       soapAuthorRole: encounter.soap_author_role || null,
       upperLevelSignedBy: encounter.upper_level_signed_by || null,
       upperLevelSignedAt: encounter.upper_level_signed_at || null,
+      residentSignedBy: encounter.resident_signed_by || null,
+      residentSignedAt: encounter.resident_signed_at || null,
       attendingSignedBy: encounter.attending_signed_by || null,
       attendingSignedAt: encounter.attending_signed_at || null,
       attendingSignatureData: encounter.attending_signature_data_url || "",

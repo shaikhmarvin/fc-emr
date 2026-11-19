@@ -8,7 +8,7 @@ export function normalizeDate(value) {
   return text.includes("T") ? text.slice(0, 10) : text;
 }
 
-function ageOnDate(dob, dateValue) {
+export function ageOnDate(dob, dateValue) {
   if (!dob || !dateValue) return null;
   const birth = new Date(`${normalizeDate(dob)}T12:00:00`);
   const visit = new Date(`${normalizeDate(dateValue)}T12:00:00`);

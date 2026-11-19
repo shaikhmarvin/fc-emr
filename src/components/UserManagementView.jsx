@@ -281,7 +281,8 @@ export default function UserManagementView({
                           }
                         >
                           <option value="student">student</option>
-                          <option value="upper_level">upper_level</option>
+                          <option value="resident">Resident</option>
+                  <option value="upper_level">upper_level</option>
                           <option value="attending">attending</option>
                           <option value="leadership">leadership</option>
                           <option value="undergraduate">undergraduate</option>
@@ -578,7 +579,8 @@ export default function UserManagementView({
                             }
                           >
                             <option value="student">student</option>
-                            <option value="upper_level">upper_level</option>
+                            <option value="resident">Resident</option>
+                  <option value="upper_level">upper_level</option>
                             <option value="attending">attending</option>
                             <option value="leadership">leadership</option>
                             <option value="undergraduate">undergraduate</option>

@@ -113,6 +113,8 @@ function mapEncounterRow(row) {
     soapAuthorRole: row.soap_author_role || "",
     upperLevelSignedBy: row.upper_level_signed_by || null,
     upperLevelSignedAt: row.upper_level_signed_at || null,
+      residentSignedBy: row.resident_signed_by || null,
+      residentSignedAt: row.resident_signed_at || null,
     attendingSignedBy: row.attending_signed_by || null,
     attendingSignedAt: row.attending_signed_at || null,
     attendingSignatureData: row.attending_signature_data_url || "",
@@ -445,6 +447,9 @@ export async function updateEncounterInSupabase(encounterId, updates, conditions
   if (updates.soapAuthorRole !== undefined) {
     payload.soap_author_role = updates.soapAuthorRole;
   }
+
+  if (updates.residentSignedBy !== undefined) payload.resident_signed_by = updates.residentSignedBy;
+  if (updates.residentSignedAt !== undefined) payload.resident_signed_at = updates.residentSignedAt;
 
   if (updates.upperLevelSignedBy !== undefined) {
     payload.upper_level_signed_by = updates.upperLevelSignedBy;

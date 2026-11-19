@@ -1,0 +1,46 @@
+export const IN_HOUSE_LAB_CONFIG = [
+  { group: "Chemistry / Renal", label: "Sodium", path: ["istat", "na"] },
+  { group: "Chemistry / Renal", label: "Potassium", path: ["istat", "k"] },
+  { group: "Chemistry / Renal", label: "Chloride", path: ["istat", "cl"] },
+  { group: "Chemistry / Renal", label: "Ionized Calcium", path: ["istat", "ica"] },
+  { group: "Diabetes", label: "Glucose", path: ["istat", "glucose"] },
+  { group: "Chemistry / Renal", label: "TCO2", path: ["istat", "tco2"] },
+  { group: "Chemistry / Renal", label: "BUN", path: ["istat", "bun"] },
+  { group: "Chemistry / Renal", label: "Creatinine", path: ["istat", "creatinine"] },
+  { group: "CBC", label: "Hematocrit", path: ["istat", "hct"] },
+  { group: "CBC", label: "Hemoglobin", path: ["istat", "hgb"] },
+  { group: "Chemistry / Renal", label: "Anion Gap", path: ["istat", "anionGap"] },
+
+  { group: "Diabetes", label: "Blood Glucose", path: ["core", "bloodGlucose"] },
+  { group: "Diabetes", label: "A1c", path: ["core", "a1c"] },
+  { group: "Infectious", label: "HIV", path: ["core", "hiv"] },
+
+  { group: "Lipids", label: "Total Cholesterol", path: ["lipids", "totalCholesterol"] },
+  { group: "Lipids", label: "Triglycerides", path: ["lipids", "triglycerides"] },
+  { group: "Lipids", label: "HDL", path: ["lipids", "hdl"] },
+  { group: "Lipids", label: "LDL", path: ["lipids", "ldl"] },
+  { group: "Lipids", label: "TC / HDL", path: ["lipids", "tcHdl"] },
+
+  { group: "Urine", label: "Urine Albumin", path: ["microalbumin", "albumin"] },
+  { group: "Urine", label: "Urine Creatinine", path: ["microalbumin", "creatinine"] },
+  { group: "Urine", label: "Albumin / Creatinine Ratio", path: ["microalbumin", "acRatio"] },
+
+  { group: "Urine", label: "Leukocytes", path: ["urinalysis", "leukocytes"] },
+  { group: "Urine", label: "Nitrite", path: ["urinalysis", "nitrite"] },
+  { group: "Urine", label: "Urobilinogen", path: ["urinalysis", "urobilinogen"] },
+  { group: "Urine", label: "Protein", path: ["urinalysis", "protein"] },
+  { group: "Urine", label: "pH", path: ["urinalysis", "ph"] },
+  { group: "Urine", label: "Blood", path: ["urinalysis", "blood"] },
+  { group: "Urine", label: "Specific Gravity", path: ["urinalysis", "specificGravity"] },
+  { group: "Urine", label: "Ketones", path: ["urinalysis", "ketones"] },
+  { group: "Urine", label: "Bilirubin", path: ["urinalysis", "bilirubin"] },
+  { group: "Urine", label: "Urine Glucose", path: ["urinalysis", "glucose"] },
+
+  { group: "Infectious", label: "Flu", path: ["rapid", "flu"] },
+  { group: "Infectious", label: "Strep", path: ["rapid", "strep"] },
+  { group: "Other", label: "Guaiac", path: ["rapid", "guaiac"] },
+  { group: "Other", label: "HCG", path: ["rapid", "hcg"] },
+  { group: "Other", label: "Mono", path: ["rapid", "mono"] },
+
+  { group: "Other", label: "Nursing Notes", path: ["nursingNotes"] },
+];

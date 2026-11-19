@@ -1443,7 +1443,7 @@ export default function App() {
       return "awaiting_upper";
     }
 
-    if (authorRole === "upper_level") {
+    if (["upper_level", "resident"].includes(authorRole)) {
       return "awaiting_attending";
     }
 
@@ -1456,6 +1456,11 @@ export default function App() {
 
   function canUpperLevelSignSoap(role, encounter) {
     if (isOphthalmologyEncounter(encounter)) return false;
+    if (role === "resident") {
+      return !encounter?.attendingSignedAt && !encounter?.residentSignedAt &&
+        ["awaiting_upper", "awaiting_attending"].includes(encounter?.soapStatus) &&
+        ["student", "upper_level", "leadership"].includes(encounter?.soapAuthorRole);
+    }
     if (role !== "upper_level") return false;
     return encounter?.soapStatus === "awaiting_upper";
   }
@@ -1477,7 +1482,7 @@ export default function App() {
     const skipUpperApproved = !!encounter.skipUpperLevel;
 
     return (
-      (role === "upper_level" && isDraft) ||
+      (["upper_level", "resident"].includes(role) && isDraft) ||
       ((role === "student" || role === "leadership") && isDraft && skipUpperApproved)
     );
   }
@@ -1494,7 +1499,7 @@ export default function App() {
   function canUseAttendingPin(role, encounter) {
     if (isOphthalmologyEncounter(encounter)) return false;
     if (!encounter || !!encounter.attendingSignedAt) return false;
-    if (!["student", "upper_level", "leadership"].includes(role)) return false;
+    if (!["student", "upper_level", "resident", "leadership"].includes(role)) return false;
     return encounter.soapStatus === "awaiting_attending";
   }
 
@@ -1504,6 +1509,8 @@ export default function App() {
         return "Student";
       case "upper_level":
         return "Upper Level";
+      case "resident":
+        return "Resident";
       case "attending":
         return "Attending";
       case "leadership":
@@ -1666,6 +1673,7 @@ export default function App() {
     if (
       userRole === "student" ||
       userRole === "upper_level" ||
+    userRole === "resident" ||
       userRole === "attending"
     ) {
       setActiveView("queue");
@@ -1687,6 +1695,7 @@ export default function App() {
     userRole === "leadership" ||
     userRole === "undergraduate" ||
     userRole === "upper_level" ||
+    userRole === "resident" ||
     userRole === "attending" ||
     canRefill;
 
@@ -6936,6 +6945,7 @@ export default function App() {
     userRole === "leadership" ||
     userRole === "student" ||
     userRole === "upper_level" ||
+    userRole === "resident" ||
     userRole === "attending" ||
     userRole === "physical_therapy" ||
     currentSpecialtyAccess.length > 0;
@@ -10408,8 +10418,9 @@ async function markSeenBySocialWork(encounterId) {
         notes: soapDraft.notes || "",
         soapAuthorId: authorId,
         soapAuthorRole: authorRole,
-        upperLevelSignedBy: session.user.id,
-        upperLevelSignedAt: signedAt,
+        ...(userRole === "resident"
+          ? { residentSignedBy: session.user.id, residentSignedAt: signedAt }
+          : { upperLevelSignedBy: session.user.id, upperLevelSignedAt: signedAt }),
         soapStatus: "awaiting_attending",
         ophthalmologyNote:
           selectedEncounter?.specialtyType === "ophthalmology"
@@ -10418,7 +10429,7 @@ async function markSeenBySocialWork(encounterId) {
               ...(soapDraft.ophthalmologyNote || {}),
             }
             : null,
-      }, "awaiting_upper");
+      }, selectedEncounter.soapStatus);
 
       setPatients((prev) =>
         prev.map((patient) =>
@@ -10437,6 +10448,9 @@ async function markSeenBySocialWork(encounterId) {
                     soapAuthorId: authorId,
                     soapAuthorRole: authorRole,
                     soapStatus: "awaiting_attending",
+                    ...(userRole === "resident"
+                      ? { residentSignedBy: session.user.id, residentSignedAt: signedAt }
+                      : { upperLevelSignedBy: session.user.id, upperLevelSignedAt: signedAt }),
                     soapSavedAt: new Date().toLocaleString(),
                   }
                   : encounter
@@ -10445,13 +10459,13 @@ async function markSeenBySocialWork(encounterId) {
             : patient
         )
       );
-      await logAuditEvent("soap_signed_upper", {
+      await logAuditEvent(userRole === "resident" ? "soap_signed_resident" : "soap_signed_upper", {
         soapStatus: "awaiting_attending",
         signedAt,
       });
       await loadProfiles();
       await loadAuditLog();
-      showSoapMessage("SOAP note signed by upper-level reviewer.");
+      showSoapMessage(userRole === "resident" ? "SOAP note signed by resident; awaiting attending signature." : "SOAP note signed by upper-level reviewer.");
     } catch (error) {
       console.error("Failed to sign SOAP as upper-level:", error);
       showSoapMessage(`Failed to sign SOAP: ${error.message}`);
@@ -11357,7 +11371,8 @@ async function markSeenBySocialWork(encounterId) {
                     >
                       <option value="">Select role</option>
                       <option value="student">Student</option>
-                      <option value="upper_level">Upper Level</option>
+                      <option value="resident">Resident</option>
+                  <option value="upper_level">Upper Level</option>
                       <option value="attending">Attending</option>
                       <option value="leadership">Leadership</option>
                       <option value="undergraduate">Undergraduate</option>
@@ -12055,6 +12070,7 @@ async function markSeenBySocialWork(encounterId) {
               selectedEncounterId={selectedEncounterId}
               normalizeClinicDate={normalizeClinicDate}
               onBackToPatients={returnFromPatientChart}
+              backToTracker={chartReturnRef.current?.view === "research"}
               startNewEncounter={startNewEncounter}
               deleteEncounter={deleteEncounter}
               canStartEncounter={userRole === "leadership" || userRole === "undergraduate"}
@@ -12132,6 +12148,7 @@ async function markSeenBySocialWork(encounterId) {
               auditLoading={auditLoading}
               soapAuthorName={soapAuthorName}
               upperLevelSignerName={upperLevelSignerName}
+              residentSignerName={profileNameMap[selectedEncounter?.residentSignedBy] || ""}
               attendingSignerName={attendingSignerName}
               activeStudents={activeStudents}
               activeUpperLevels={activeUpperLevels}

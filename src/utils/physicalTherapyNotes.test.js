@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { getPhysicalTherapyNotes } from './physicalTherapyNotes.js';
+const draft = { id: 'draft', noteType: 'physical_therapy', clinicDate: '2026-11-14', groupNote: '' };
+const legacy = { id: 'legacy', specialtyType: ' PT ', clinicDate: '2026-11-12', groupNote: 'Exercises' };
+const completed = { id: 'done', specialtyType: 'physical therapy', clinicDate: '2026-11-13', disciplineNoteStatus: 'completed' };
+const encounters = [legacy, { id: 'medical', groupNote: 'Medical note' }, draft, completed, { id: 'checkin', specialtyType: 'pt' }];
+assert.deepEqual(getPhysicalTherapyNotes({ encounters }).map(note => note.id), ['draft', 'done', 'legacy']);
+assert.equal(encounters[0], legacy, 'History sorting must not reorder patient encounters');
+assert.deepEqual(getPhysicalTherapyNotes(null), []);
+assert.deepEqual(getPhysicalTherapyNotes({ encounters: [{ ...draft, id: 'early', createdAt: '2026-11-14T10:00:00Z' }, { ...draft, id: 'late', createdAt: '2026-11-14T12:00:00Z' }] }).map(note => note.id), ['late', 'early']);
+console.log('PT note history checks passed');
