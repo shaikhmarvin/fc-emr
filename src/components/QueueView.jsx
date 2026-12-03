@@ -120,7 +120,7 @@ export default function QueueView({
         title="Left without being seen"
         className="min-h-[40px] rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {lwobsBusyId === encounter.id ? "Saving..." : "LWOBS"}
+        {lwobsBusyId === encounter.id ? "Saving..." : "Click if Patient LWOBS"}
       </button>
     );
   }

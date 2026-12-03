@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { isGeneralClinicEncounter } from "../constants.js";
+import { useSatisfactionCollection } from "./useSatisfactionCollection.js";
 import SatisfactionIntake, { SatisfactionLock } from "./SatisfactionIntake.jsx";
 import { intakeClinicalHistory } from "../lib/intakeClinicalHistory.js";
 import { mentalHealthRegistrationEnabled } from "../utils/mentalHealthAvailability.js";
@@ -34,7 +35,8 @@ export default function IntakeModal({
   const [surveyIndicator, setSurveyIndicator] = useState(null);
   const surveyPatientId = chartHistoryPatient?.id;
   const surveyKey = `${surveyPatientId}:${surveyClinicDate}`;
-  const canShowSurvey = canCollectSatisfaction && surveyPatientId && surveyClinicDate
+  const [collection] = useSatisfactionCollection(canCollectSatisfaction);
+  const canShowSurvey = collection?.enabled === true && canCollectSatisfaction && surveyPatientId && surveyClinicDate
     && intakeForm.newReturning === "Returning" && isGeneralClinicEncounter({ visitType: intakeForm.visitType })
     && (!intakeForm.visitLocation || intakeForm.visitLocation === "In Clinic");
   const surveyStatus = surveyIndicator?.key === surveyKey ? surveyIndicator.status : "ready";
@@ -43,6 +45,9 @@ export default function IntakeModal({
   }, [surveyKey]);
   const surveyTab = 5;
   const showingSurvey = canShowSurvey && intakeTab === surveyTab;
+  useEffect(() => {
+    if (showIntakeModal && intakeTab === surveyTab && !canShowSurvey) setIntakeTab(4);
+  }, [showIntakeModal, intakeTab, canShowSurvey, setIntakeTab]);
   useEffect(() => {
     if (!showIntakeModal || !canShowSurvey || showingSurvey || surveyStatus === "complete") return;
     let active = true;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { SATISFACTION_QUESTIONS } from "../lib/satisfactionSurvey.js";
+import { useSatisfactionCollection } from "./useSatisfactionCollection.js";
 import { minutesBetween } from "../researchAnalytics.js";
 
 const PAGE_SIZE = 50;
@@ -31,6 +32,9 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
 });
 
 export default function SatisfactionResearch({ startDate, endDate }) {
+  const [collection, setCollection] = useSatisfactionCollection();
+  const [savingCollection, setSavingCollection] = useState(false);
+  const [collectionError, setCollectionError] = useState("");
   const [page, setPage] = useState(0);
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
@@ -40,7 +44,7 @@ export default function SatisfactionResearch({ startDate, endDate }) {
   useEffect(() => {
     let active = true;
     let query = supabase.from("patient_satisfaction_surveys")
-      .select("patient_id,survey_date,finalized_at,prior_visit_date,overall,listening,clarity,comfort,feedback,prior_workflow", { count: "exact" })
+      .select("patient_id,survey_date,finalized_at,prior_visit_date,overall,listening,clarity,comfort,feedback,prior_workflow,patient:patients!patient_id(name,mrn)", { count: "exact" })
       .order("survey_date", { ascending: false })
       .order("patient_id")
       .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
@@ -52,9 +56,40 @@ export default function SatisfactionResearch({ startDate, endDate }) {
     return () => { active = false; };
   }, [startDate, endDate, page, queryKey]);
 
+  async function toggleCollection() {
+    setSavingCollection(true);
+    setCollectionError("");
+    try {
+      const { data, error } = await supabase.from("satisfaction_collection_settings")
+        .update({ enabled: !collection.enabled }).eq("id", true).select("enabled").single();
+      if (error) throw error;
+      setCollection({ enabled: data.enabled, error: null });
+    } catch {
+      setCollectionError("Could not update survey collection. Try again.");
+    } finally {
+      setSavingCollection(false);
+    }
+  }
+
   return (
     <section aria-label="Patient satisfaction surveys" className="space-y-3">
-      <h3 className="text-lg font-semibold text-slate-900">Satisfaction Survey</h3>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-lg font-semibold text-slate-900">Satisfaction Survey</h3>
+        <button type="button" role="switch" aria-label="Allow new survey responses"
+          aria-checked={collection?.enabled === true}
+          disabled={typeof collection?.enabled !== "boolean" || savingCollection}
+          onClick={toggleCollection}
+          className={`rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${collection?.enabled
+            ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+            : "border-slate-300 bg-white text-slate-700"}`}>
+          {savingCollection ? "Saving…" : collection?.error ? "Setting unavailable" : collection ? (collection.enabled ? "New responses: On" : "New responses: Off") : "Loading setting..."}
+        </button>
+      </div>
+      {(collectionError || collection?.error) && (
+        <p role="alert" className="text-sm text-red-800">
+          {collectionError || "Could not load the survey collection setting."}
+        </p>
+      )}
       <p className="text-sm text-slate-600">From and Through filter by the date patients completed the survey. Staff assignments and workflow times come from the previous completed general visit.</p>
       {!current && <p role="status" className="text-sm text-slate-600">Loading surveys…</p>}
       {current?.error && (
@@ -68,7 +103,7 @@ export default function SatisfactionResearch({ startDate, endDate }) {
           {current.rows.length > 0 && <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-slate-700">
-                <tr>{["Previous visit", "Survey completed", "Medical student", "Upper level",
+                <tr>{["Patient name", "MRN", "Previous visit", "Survey completed", "Medical student", "Upper level",
                   ...SATISFACTION_QUESTIONS.map(question => question.label), "Visit timing & feedback",
                 ].map(label => <th key={label} scope="col" className="px-3 py-3 align-bottom">{label}</th>)}</tr>
               </thead>
@@ -77,6 +112,8 @@ export default function SatisfactionResearch({ startDate, endDate }) {
                   const workflow = row.prior_workflow;
                   return (
                     <tr key={`${row.patient_id}:${row.survey_date}`} className="align-top">
+                      <td className="whitespace-nowrap px-3 py-3">{row.patient?.name || "-"}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{row.patient?.mrn || "-"}</td>
                       <td className="whitespace-nowrap px-3 py-3">{row.prior_visit_date}</td>
                       <td className="whitespace-nowrap px-3 py-3">{row.survey_date}<br />{timeFormat.format(new Date(row.finalized_at))}</td>
                       <td className="px-3 py-3">{workflow.student || "—"}</td>
