@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
     const { data: requesterProfile, error: requesterProfileError } =
       await supabaseAdmin
         .from("profiles")
-        .select("id, role")
+        .select("id, role, approval_status")
         .eq("id", requesterId)
         .single();
 
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    if (requesterProfile.role !== "leadership") {
+    if (requesterProfile.role !== "leadership" || requesterProfile.approval_status !== "approved") {
       return new Response(
         JSON.stringify({ error: "Only leadership can delete users" }),
         {
@@ -112,6 +112,22 @@ Deno.serve(async (req) => {
             "Content-Type": "application/json",
           },
         }
+      );
+    }
+
+    const { data: clinicAdmin, error: adminLookupError } = await supabaseAdmin
+      .from("clinic_admin_account")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (adminLookupError || clinicAdmin) {
+      return new Response(
+        JSON.stringify({ error: clinicAdmin
+          ? "The clinic Admin account cannot be deleted"
+          : "Could not verify whether the target is the clinic Admin"
+        }),
+        { status: clinicAdmin ? 403 : 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 

@@ -41,7 +41,7 @@ function Breakdown({ title, values, total, onSelect }) {
   );
 }
 
-export default function ResearchView({ isActive = true, patients = [], programEntries = [], womensHealthEventDate = "", isResearchOwner = false, leadershipAccessEnabled = false, onLeadershipAccessChange, onOpenPatientChart }) {
+export default function ResearchView({ isActive = true, patients = [], programEntries = [], womensHealthEventDate = "", isResearchOwner = false, leadershipAccessEnabled = false, onLeadershipAccessChange, onOpenPatientChart, readOnly = false }) {
   const today = new Date().toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(`${today.slice(0, 4)}-01-01`);
   const [endDate, setEndDate] = useState(today);
@@ -331,7 +331,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
         </nav>
         <div id="research-study-panel" className="research-study-panel">
         {isActive && study === "satisfaction" && (!startDate || !endDate || startDate <= endDate) && (
-          <SatisfactionResearch key={`${startDate}:${endDate}`} startDate={startDate} endDate={endDate} />
+          <SatisfactionResearch key={`${startDate}:${endDate}`} startDate={startDate} endDate={endDate} readOnly={readOnly} />
         )}
         <div hidden={study !== "visit-search"}>
           <ResearchVisitSearch patients={patients} startDate={startDate} endDate={endDate} clinicEvent={clinicEvent} eventDate={womensHealthEventDate} onInspect={setDrilldown} />

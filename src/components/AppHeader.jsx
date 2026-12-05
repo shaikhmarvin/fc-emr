@@ -9,6 +9,8 @@ export default function AppHeader({
   sidebarOpen,
   setSidebarOpen,
   onOpenStickyNotes,
+  onOpenSuggestions,
+  isAdmin = false,
   medicalSoapEnabled,
   chartingSettingsBusy,
   onToggleMedicalSoap,
@@ -78,7 +80,7 @@ export default function AppHeader({
             {user?.user_metadata?.full_name || "User"}
           </p>
           <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
-            {userRole?.replace("_", " ")}
+            {isAdmin ? "Admin" : userRole?.replaceAll("_", " ")}
           </span>
         </div>
 
@@ -109,6 +111,11 @@ export default function AppHeader({
             My Signature
           </button>
         ) : null}
+
+        {onOpenSuggestions && <button type="button" onClick={onOpenSuggestions}
+          className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">
+          App Suggestions
+        </button>}
 
         <button
           type="button"

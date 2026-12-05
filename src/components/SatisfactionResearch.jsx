@@ -31,7 +31,7 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-export default function SatisfactionResearch({ startDate, endDate }) {
+export default function SatisfactionResearch({ startDate, endDate, readOnly = false }) {
   const [collection, setCollection] = useSatisfactionCollection();
   const [savingCollection, setSavingCollection] = useState(false);
   const [collectionError, setCollectionError] = useState("");
@@ -75,7 +75,7 @@ export default function SatisfactionResearch({ startDate, endDate }) {
     <section aria-label="Patient satisfaction surveys" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-lg font-semibold text-slate-900">Satisfaction Survey</h3>
-        <button type="button" role="switch" aria-label="Allow new survey responses"
+        {!readOnly && <button type="button" role="switch" aria-label="Allow new survey responses"
           aria-checked={collection?.enabled === true}
           disabled={typeof collection?.enabled !== "boolean" || savingCollection}
           onClick={toggleCollection}
@@ -83,9 +83,9 @@ export default function SatisfactionResearch({ startDate, endDate }) {
             ? "border-emerald-300 bg-emerald-50 text-emerald-800"
             : "border-slate-300 bg-white text-slate-700"}`}>
           {savingCollection ? "Saving…" : collection?.error ? "Setting unavailable" : collection ? (collection.enabled ? "New responses: On" : "New responses: Off") : "Loading setting..."}
-        </button>
+        </button>}
       </div>
-      {(collectionError || collection?.error) && (
+      {!readOnly && (collectionError || collection?.error) && (
         <p role="alert" className="text-sm text-red-800">
           {collectionError || "Could not load the survey collection setting."}
         </p>

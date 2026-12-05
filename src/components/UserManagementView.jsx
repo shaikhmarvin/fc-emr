@@ -229,7 +229,7 @@ export default function UserManagementView({
                           }}
                           disabled={
                             savingProfileId === profile.id ||
-                            profile.role === "leadership" ||
+                            profile.role === "leadership" || profile.role === "former_leadership" ||
                             profile.role === "attending" ||
                             profile.role === "pharmacy" ||
                             profile.role === "social_work" ||
@@ -245,7 +245,7 @@ export default function UserManagementView({
                         </select>
 
                         {!profile.classification &&
-                        profile.role !== "leadership" &&
+                        profile.role !== "leadership" && profile.role !== "former_leadership" &&
                         profile.role !== "attending" &&
                         profile.role !== "pharmacy" &&
                         profile.role !== "social_work" &&
@@ -271,7 +271,7 @@ export default function UserManagementView({
                           disabled={
                             savingProfileId === profile.id ||
                             (profile.classification &&
-                              profile.role !== "leadership" &&
+                              profile.role !== "leadership" && profile.role !== "former_leadership" &&
                               profile.role !== "attending" &&
                               profile.role !== "pharmacy" &&
                               profile.role !== "social_work" &&
@@ -285,6 +285,7 @@ export default function UserManagementView({
                   <option value="upper_level">upper_level</option>
                           <option value="attending">attending</option>
                           <option value="leadership">leadership</option>
+                          <option value="former_leadership">Former Leadership</option>
                           <option value="undergraduate">undergraduate</option>
                           <option value="pharmacy">pharmacy</option>
                           <option value="lab">lab</option>
@@ -531,7 +532,7 @@ export default function UserManagementView({
                             }}
                             disabled={
                               savingProfileId === profile.id ||
-                              profile.role === "leadership" ||
+                              profile.role === "leadership" || profile.role === "former_leadership" ||
                               profile.role === "attending" ||
                               profile.role === "pharmacy" ||
                               profile.role === "social_work" ||
@@ -546,7 +547,7 @@ export default function UserManagementView({
                             <option value="MS4">MS4</option>
                           </select>
                           {!profile.classification &&
-                          profile.role !== "leadership" &&
+                          profile.role !== "leadership" && profile.role !== "former_leadership" &&
                           profile.role !== "attending" &&
                           profile.role !== "pharmacy" &&
                           profile.role !== "social_work" &&
@@ -569,7 +570,7 @@ export default function UserManagementView({
                             disabled={
                               savingProfileId === profile.id ||
                               (profile.classification &&
-                                profile.role !== "leadership" &&
+                                profile.role !== "leadership" && profile.role !== "former_leadership" &&
                                 profile.role !== "attending" &&
                                 profile.role !== "pharmacy" &&
                                 profile.role !== "social_work" &&
@@ -583,6 +584,7 @@ export default function UserManagementView({
                   <option value="upper_level">upper_level</option>
                             <option value="attending">attending</option>
                             <option value="leadership">leadership</option>
+                          <option value="former_leadership">Former Leadership</option>
                             <option value="undergraduate">undergraduate</option>
                             <option value="pharmacy">pharmacy</option>
                             <option value="lab">lab</option>

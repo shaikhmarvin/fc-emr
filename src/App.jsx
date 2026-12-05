@@ -110,6 +110,8 @@ import {
 import FormularyView from "./components/FormularyView";
 import AppSidebar from "./components/AppSidebar";
 import UserManagementView from "./components/UserManagementView";
+import AppSuggestions from "./components/AppSuggestions";
+import FormerLeadershipWorkspace from "./components/FormerLeadershipWorkspace";
 import AppHeader from "./components/AppHeader";
 import StickyNotesModal from "./components/StickyNotesModal";
 import DashboardView from "./components/DashboardView";
@@ -1312,6 +1314,19 @@ export default function App() {
     setAuthPinConfirm,
     canRefillAccess,
   } = useAuthSession();
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [adminAccountId, setAdminAccountId] = useState(null);
+  const isAdmin = Boolean(userRole && session?.user?.id && adminAccountId === session.user.id);
+
+  useEffect(() => {
+    if (!authReady || userRole !== "leadership" || !session?.user?.id) return;
+    let active = true;
+    const userId = session.user.id;
+    supabase.rpc("is_clinic_admin").then(({ data, error }) => {
+      if (active) setAdminAccountId(!error && data === true ? userId : null);
+    });
+    return () => { active = false; };
+  }, [authReady, session?.user?.id, userRole]);
 
   useEffect(() => {
     const lastButtonActivation = new WeakMap();
@@ -1645,6 +1660,11 @@ export default function App() {
   useEffect(() => {
     if (!userRole) return;
 
+    if (userRole === "former_leadership") {
+      setActiveView("research");
+      return;
+    }
+
     if (userRole === "undergraduate") {
       setActiveView("undergrad-intake");
       return;
@@ -1736,7 +1756,7 @@ export default function App() {
   const womensHealthDayToday = isWomensHealthDay(womensHealthSettings.eventDate, womensHealthClock);
   const womensHealthThemeActive = womensHealthDayToday && womensHealthSettings.themeEnabled;
   const isResearchOwner = String(session?.user?.email || "").trim().toLowerCase() === "marvin.shaikh@ttuhsc.edu";
-  const canAccessResearch = isResearchOwner || (isLeadershipView && researchLeadershipAccess);
+  const canAccessResearch = isAdmin || isResearchOwner || (isLeadershipView && researchLeadershipAccess);
 
   useEffect(() => {
     const timer = window.setInterval(() => setWomensHealthClock(new Date()), 60000);
@@ -1919,6 +1939,7 @@ export default function App() {
 
   useEffect(() => {
     const needsProgramEntries =
+      userRole === "former_leadership" ||
       activeView === "queue" ||
       activeView === "pharmacy-queue" ||
       activeView === "programs" ||
@@ -11508,6 +11529,12 @@ async function markSeenBySocialWork(encounterId) {
   }
 
 
+  if (userRole === "former_leadership") {
+    return <FormerLeadershipWorkspace key={session.user.id} user={session.user}
+      onSignOut={handleSignOut} patients={patients} programEntries={programEntries}
+      womensHealthEventDate={womensHealthSettings.eventDate} />;
+  }
+
   if (isBoardDisplayMode) {
     return (
       <BoardDisplay
@@ -11577,11 +11604,18 @@ async function markSeenBySocialWork(encounterId) {
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
           onOpenStickyNotes={openStickyNotes}
+          onOpenSuggestions={authReady && userRole ? () => setSuggestionsOpen(true) : undefined}
+          isAdmin={isAdmin}
           medicalSoapEnabled={medicalSoapEnabled}
           chartingSettingsBusy={chartingSettingsBusy}
           onToggleMedicalSoap={toggleMedicalSoap}
           onManageSignature={() => openSignatureManager()}
         />
+
+        {userRole && suggestionsOpen && (
+          <AppSuggestions key={session.user.id} authorId={session.user.id} isAdmin={isAdmin}
+            onClose={() => setSuggestionsOpen(false)} />
+        )}
 
         {activeView === "lab-import" && (
           <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
