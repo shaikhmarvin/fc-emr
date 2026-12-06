@@ -9,11 +9,14 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
   const dialog = useRef(null);
   const busy = useRef(false);
   const edited = useRef(false);
+  const draftRequest = useRef(null);
   const [pendingSubmissionId, setPendingSubmissionId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [text, setText] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -28,16 +31,19 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
   useEffect(() => {
     let active = true;
     const request = new AbortController();
+    draftRequest.current = request;
     const timeout = window.setTimeout(() => request.abort(), 8000);
     supabase.from("app_suggestion_drafts").select("body, revision")
-      .eq("author_id", authorId).abortSignal(request.signal).maybeSingle().then(({ data, error }) => {
+      .eq("author_id", authorId).limit(1).abortSignal(request.signal).then(({ data, error }) => {
         window.clearTimeout(timeout);
-        if (!active) return;
+        if (!active || draftRequest.current !== request) return;
         if (error) {
-          setError("Draft storage is unavailable. You can keep typing here. Retry before saving or submitting.");
+          setLookupFailed(true);
           return;
         }
-        const saved = data || { body: "", revision: null };
+        setLookupFailed(false);
+        setConflict(false);
+        const saved = data[0] || { body: "", revision: null };
         if (edited.current && saved.body) {
           setFoundDraft(saved);
           return;
@@ -63,13 +69,16 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
   }, [dirty, saving]);
 
   const persist = useCallback(async ({ submit = false, close = false } = {}) => {
-    if (busy.current || !draft) return;
+    if (busy.current || foundDraft || conflict) return;
     if (!submit && !dirty) {
       if (close) onClose();
       else setStatus("Draft saved.");
       return;
     }
 
+    const request = draftRequest.current;
+    draftRequest.current = null;
+    request?.abort();
     busy.current = true;
     setSaving(true);
     setClosing(close);
@@ -80,10 +89,11 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
     try {
       const { data: revision, error: failure } = await supabase.rpc("persist_app_suggestion", {
         suggestion_body: text,
-        expected_revision: draft.revision,
+        expected_revision: draft?.revision ?? null,
         submission_id: submissionId,
       });
       if (failure) throw failure;
+      setLookupFailed(false);
 
       if (submit) {
         setPendingSubmissionId(null);
@@ -98,6 +108,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
       if (close) onClose();
     } catch (failure) {
       setStatus("");
+      setConflict(failure.code === "40001");
       setError(failure.code === "40001"
         ? "A newer draft is already saved. Retry the draft check to choose which text to keep."
         : submit ? "Submission could not be confirmed. Try Submit Suggestion again." : "Draft could not be saved. Try Save Draft again.");
@@ -106,18 +117,18 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
       setSaving(false);
       setClosing(false);
     }
-  }, [dirty, draft, onClose, pendingSubmissionId, text]);
+  }, [conflict, dirty, draft, foundDraft, onClose, pendingSubmissionId, text]);
 
   useEffect(() => {
-    if (!dirty || saving || error || pendingSubmissionId) return;
+    if (!dirty || saving || error || pendingSubmissionId || foundDraft || conflict) return;
     const timer = window.setTimeout(() => void persist(), 800);
     return () => window.clearTimeout(timer);
-  }, [dirty, saving, error, pendingSubmissionId, persist]);
+  }, [conflict, dirty, saving, error, foundDraft, pendingSubmissionId, persist]);
 
   function closeDialog() {
     if (busy.current) return;
     if (pendingSubmissionId) return;
-    if (dirty && draft) void persist({ close: true });
+    if (dirty && !foundDraft && !conflict) void persist({ close: true });
     else if (!dirty || window.confirm("Close and discard your unsaved text?")) onClose();
   }
 
@@ -167,12 +178,15 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
               {saving || !dirty ? status || (draft ? "Drafts save automatically as you type." : error || foundDraft ? "" : "You can start typing while we check for a saved draft.") : "Unsaved changes"}
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={buttonClass} disabled={!draft || saving || Boolean(pendingSubmissionId)}
+              <button type="button" className={buttonClass} disabled={!dirty || saving || !!foundDraft || conflict || Boolean(pendingSubmissionId)}
                 onClick={() => void persist()}>Save Draft</button>
               <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                disabled={!draft || !text.trim() || saving}>Submit Suggestion</button>
+                disabled={!text.trim() || saving || !!foundDraft || conflict}>Submit Suggestion</button>
             </div>
           </div>
+          {lookupFailed && !error && <p className="text-sm text-slate-600">
+            The saved draft could not be checked. You can still save or submit.
+          </p>}
           {foundDraft && <div className="space-y-2 text-sm" role="status">
             <p>A saved draft was found. Choose which text to continue editing.</p>
             <div className="flex flex-wrap gap-2">
@@ -190,7 +204,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
             </div>
           </div>}
           {error && <div className="text-sm text-red-800" role="alert">
-            {error} {(!draft || error.startsWith("A newer draft") || pendingSubmissionId) &&
+            {error} {(conflict || pendingSubmissionId) &&
               <button type="button" className="font-semibold underline" onClick={reloadDraft}>Retry draft check</button>}
           </div>}
         </form>
