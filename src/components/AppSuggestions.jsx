@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { clearSuggestionDraft, readSuggestionDraft, writeSuggestionDraft } from "../lib/suggestionDraftStorage";
+import { clearSuggestionDraft, readSuggestionDraft, writeSuggestionDraft, readPendingSuggestion, storePendingSuggestion } from "../lib/suggestionDraftStorage";
+
+import { submitAppSuggestion, suggestionSubmissionFailure } from "../lib/suggestionSubmission";
 
 const MAX_LENGTH = 12000;
 const PAGE_SIZE = 25;
@@ -11,10 +13,12 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
   const busy = useRef(false);
   const edited = useRef(false);
   const draftRequest = useRef(null);
-  const [pendingSubmissionId, setPendingSubmissionId] = useState(null);
+  const [pending, setPending] = useState(() => readPendingSuggestion(authorId));
+  const [pendingStored, setPendingStored] = useState(Boolean(pending));
+  const pendingSubmissionId = pending?.id;
   const [draft, setDraft] = useState(null);
   const [tabDraft, setTabDraft] = useState(() => readSuggestionDraft(authorId));
-  const [text, setText] = useState(tabDraft ?? "");
+  const [text, setText] = useState(pending?.body ?? tabDraft ?? "");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [lookupFailed, setLookupFailed] = useState(false);
@@ -32,6 +36,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
   }, []);
 
   useEffect(() => {
+    if (readPendingSuggestion(authorId)) return;
     const cachedText = readSuggestionDraft(authorId);
     let active = true;
     const request = new AbortController();
@@ -90,20 +95,35 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
     setStatus(submit ? "Submitting suggestion…" : "Saving draft…");
     const previousTabDraft = readSuggestionDraft(authorId);
     try {
-      const submissionId = submit ? (pendingSubmissionId || crypto.randomUUID()) : null;
-      if (submit) setPendingSubmissionId(submissionId);
-      const { data: revision, error: failure } = await supabase.rpc("persist_app_suggestion", {
-        suggestion_body: text,
-        expected_revision: draft?.revision ?? null,
-        submission_id: submissionId,
-      }).abortSignal(AbortSignal.timeout(8000));
-      if (failure) throw failure;
-      clearSuggestionDraft(authorId, previousTabDraft);
+      const signal = AbortSignal.timeout(12000);
+      let revision;
+      if (submit) {
+        const submission = pending ?? {
+          id: crypto.randomUUID(),
+          body: text.trim(),
+          revision: draft?.revision ?? null,
+        };
+        if (writeSuggestionDraft(authorId, text)) setTabDraft(text);
+        setPendingStored(storePendingSuggestion(authorId, submission));
+        setPending(submission);
+        await submitAppSuggestion(supabase, submission, signal);
+      } else {
+        const result = await supabase.rpc("persist_app_suggestion", {
+          suggestion_body: text,
+          expected_revision: draft?.revision ?? null,
+          submission_id: null,
+        }).abortSignal(signal);
+        if (result.error) throw result.error;
+        revision = result.data;
+      }
+      clearSuggestionDraft(authorId, submit ? text : previousTabDraft);
       setTabDraft(null);
       setLookupFailed(false);
 
       if (submit) {
-        setPendingSubmissionId(null);
+        storePendingSuggestion(authorId, null);
+        setPending(null);
+        setPendingStored(false);
         setDraft({ body: "", revision: null });
         setText("");
         edited.current = false;
@@ -115,15 +135,21 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
       if (close) onClose();
     } catch (failure) {
       setStatus("");
-      if (failure?.code === "40001") {
+      const reason = suggestionSubmissionFailure(failure);
+      if (submit && reason !== "uncertain") {
+        storePendingSuggestion(authorId, null);
+        setPending(null);
+        setPendingStored(false);
+      }
+      if (reason === "conflict") {
         setConflict(true);
-        setError("A newer draft is already saved. Retry the draft check to choose which text to keep.");
+        setError("The server has a different draft. Check it before saving or submitting.");
       } else if (submit) {
-        const unavailable = ["PGRST202", "42883"].includes(failure?.code);
-        if (unavailable) setPendingSubmissionId(null);
-        setError(unavailable
-          ? "The server could not accept the suggestion. Save a draft and try submitting later."
-          : "Submission could not be confirmed. Try Submit Suggestion again.");
+        setError(reason === "unavailable"
+          ? "The submission endpoint is unavailable. Your text is still here."
+          : reason === "rejected"
+            ? failure.message || "The server rejected the suggestion."
+            : "Submission is unconfirmed. Retry to check the same submission without sending a duplicate.");
       } else if (writeSuggestionDraft(authorId, text)) {
         setTabDraft(text);
         setStatus("Draft saved in this tab only. Keep this tab open to return to it.");
@@ -136,7 +162,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
       setSaving(false);
       setClosing(false);
     }
-  }, [authorId, conflict, dirty, draft, foundDraft, onClose, pendingSubmissionId, text]);
+  }, [authorId, conflict, dirty, draft, foundDraft, onClose, pending, text]);
 
   useEffect(() => {
     if (!needsTabSave || saving || error || pendingSubmissionId || foundDraft || conflict) return;
@@ -146,13 +172,15 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
 
   function closeDialog() {
     if (busy.current) return;
-    if (pendingSubmissionId) return;
+    if (pendingSubmissionId) {
+      if (pendingStored) onClose();
+      return;
+    }
     if (needsTabSave && !foundDraft && !conflict) void persist({ close: true });
     else if (!needsTabSave || window.confirm("Close and discard your unsaved text?")) onClose();
   }
 
   function reloadDraft() {
-    setPendingSubmissionId(null);
     setDraft(null);
     setFoundDraft(null);
     setError("");
@@ -166,7 +194,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
     }} className="max-h-[90vh] w-[min(42rem,calc(100%-2rem))] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-950/50 sm:p-6">
       <header className="mb-4 flex items-center justify-between gap-3">
         <h2 id="app-suggestions-title" className="text-xl font-semibold text-slate-900">App Suggestions</h2>
-        <button type="button" className={buttonClass} disabled={saving || Boolean(pendingSubmissionId)} onClick={closeDialog}>Close</button>
+        <button type="button" className={buttonClass} disabled={saving || (!!pendingSubmissionId && !pendingStored)} onClick={closeDialog}>Close</button>
       </header>
       {isAdmin && (
         <div className="mb-4 flex gap-2">
@@ -203,9 +231,10 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
               <button type="button" className={buttonClass} disabled={!dirty || saving || !!foundDraft || conflict || Boolean(pendingSubmissionId)}
                 onClick={() => void persist()}>Save Draft</button>
               <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                disabled={!text.trim() || saving || !!foundDraft || conflict}>Submit Suggestion</button>
+                disabled={!text.trim() || saving || !!foundDraft || conflict}>{pendingSubmissionId ? "Retry Submission" : "Submit Suggestion"}</button>
             </div>
           </div>
+          {pendingSubmissionId && !saving && !error && <p role="status" className="text-sm text-slate-600">Submission is unconfirmed. Retry to check it.</p>}
           {lookupFailed && !error && <p className="text-sm text-slate-600">
             The saved draft could not be checked. You can still save or submit.
           </p>}

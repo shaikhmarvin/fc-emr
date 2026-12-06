@@ -29,3 +29,24 @@ export function clearSuggestionDraft(authorId, previous, storage) {
     // Browser storage may be disabled.
   }
 }
+const pendingSubmissionKey = authorId => `clinic-emr:pending-suggestion:${authorId}`;
+
+export function readPendingSuggestion(authorId, storage) {
+  try {
+    const record = JSON.parse((storage ?? globalThis.sessionStorage).getItem(pendingSubmissionKey(authorId)));
+    return typeof record?.id === "string" && typeof record.body === "string" ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storePendingSuggestion(authorId, submission, storage) {
+  try {
+    storage ??= globalThis.sessionStorage;
+    if (submission) storage.setItem(pendingSubmissionKey(authorId), JSON.stringify(submission));
+    else storage.removeItem(pendingSubmissionKey(authorId));
+    return true;
+  } catch {
+    return false;
+  }
+}
