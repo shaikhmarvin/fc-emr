@@ -111,6 +111,7 @@ import FormularyView from "./components/FormularyView";
 import AppSidebar from "./components/AppSidebar";
 import UserManagementView from "./components/UserManagementView";
 import AppSuggestions from "./components/AppSuggestions";
+import { useSuggestionCount } from "./hooks/useSuggestionCount";
 import FormerLeadershipWorkspace from "./components/FormerLeadershipWorkspace";
 import AppHeader from "./components/AppHeader";
 import StickyNotesModal from "./components/StickyNotesModal";
@@ -1317,6 +1318,7 @@ export default function App() {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [adminAccountId, setAdminAccountId] = useState(null);
   const isAdmin = Boolean(userRole && session?.user?.id && adminAccountId === session.user.id);
+  const newSuggestionCount = useSuggestionCount(isAdmin, session?.user?.id);
 
   useEffect(() => {
     if (!authReady || userRole !== "leadership" || !session?.user?.id) return;
@@ -11606,6 +11608,7 @@ async function markSeenBySocialWork(encounterId) {
           onOpenStickyNotes={openStickyNotes}
           onOpenSuggestions={authReady && userRole ? () => setSuggestionsOpen(true) : undefined}
           isAdmin={isAdmin}
+          newSuggestionCount={newSuggestionCount}
           medicalSoapEnabled={medicalSoapEnabled}
           chartingSettingsBusy={chartingSettingsBusy}
           onToggleMedicalSoap={toggleMedicalSoap}
@@ -11613,7 +11616,7 @@ async function markSeenBySocialWork(encounterId) {
         />
 
         {userRole && suggestionsOpen && (
-          <AppSuggestions key={session.user.id} authorId={session.user.id} isAdmin={isAdmin}
+          <AppSuggestions key={session.user.id} authorId={session.user.id} isAdmin={isAdmin} newSuggestionCount={newSuggestionCount}
             onClose={() => setSuggestionsOpen(false)} />
         )}
 

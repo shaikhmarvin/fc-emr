@@ -11,6 +11,7 @@ export default function AppHeader({
   onOpenStickyNotes,
   onOpenSuggestions,
   isAdmin = false,
+  newSuggestionCount = 0,
   medicalSoapEnabled,
   chartingSettingsBusy,
   onToggleMedicalSoap,
@@ -115,6 +116,8 @@ export default function AppHeader({
         {onOpenSuggestions && <button type="button" onClick={onOpenSuggestions}
           className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">
           App Suggestions
+          {isAdmin && newSuggestionCount > 0 && <span aria-label={`${newSuggestionCount} new suggestions`}
+            className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{newSuggestionCount}</span>}
         </button>}
 
         <button

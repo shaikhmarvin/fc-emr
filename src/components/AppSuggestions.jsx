@@ -4,11 +4,13 @@ import { clearSuggestionDraft, readSuggestionDraft, writeSuggestionDraft, readPe
 
 import { submitAppSuggestion, suggestionSubmissionFailure } from "../lib/suggestionSubmission";
 
+import { SUGGESTIONS_CHANGED } from "../hooks/useSuggestionCount";
+
 const MAX_LENGTH = 12000;
 const PAGE_SIZE = 25;
 const buttonClass = "rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-50";
 
-export default function AppSuggestions({ authorId, isAdmin, onClose }) {
+export default function AppSuggestions({ authorId, isAdmin, newSuggestionCount = 0, onClose }) {
   const dialog = useRef(null);
   const busy = useRef(false);
   const edited = useRef(false);
@@ -128,6 +130,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
         setText("");
         edited.current = false;
         setStatus("Suggestion submitted.");
+        window.dispatchEvent(new Event(SUGGESTIONS_CHANGED));
       } else {
         setDraft({ body: text, revision });
         setStatus("Draft saved.");
@@ -199,7 +202,7 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
       {isAdmin && (
         <div className="mb-4 flex gap-2">
           <button type="button" className={buttonClass} aria-pressed={!inbox} onClick={() => setInbox(false)}>Write a suggestion</button>
-          <button type="button" className={buttonClass} aria-pressed={inbox} onClick={() => setInbox(true)}>Suggestion Inbox</button>
+          <button type="button" className={buttonClass} aria-pressed={inbox} onClick={() => setInbox(true)}>Suggestion Inbox{newSuggestionCount > 0 && <span className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{newSuggestionCount}</span>}</button>
         </div>
       )}
       {inbox ? <SuggestionInbox /> : (
@@ -268,40 +271,129 @@ export default function AppSuggestions({ authorId, isAdmin, onClose }) {
 
 function SuggestionInbox() {
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState("new");
+  const [reload, setReload] = useState(0);
   const [result, setResult] = useState(null);
-  const current = result?.page === page ? result : null;
+  const [actionError, setActionError] = useState("");
+  const [busyId, setBusyId] = useState(null);
+  const actionBusy = useRef(false);
+  const queryKey = `${filter}:${page}:${reload}`;
+  const current = result?.queryKey === queryKey ? result : null;
 
   useEffect(() => {
     let active = true;
-    supabase.from("app_suggestions").select("id, author_name, body, submitted_at", { count: "exact" })
+    const request = new AbortController();
+    const timeout = window.setTimeout(() => request.abort(), 10000);
+    supabase.from("app_suggestions")
+      .select("id, author_name, body, submitted_at, status, reviewed_at", { count: "exact" })
+      .eq("status", filter)
       .order("submitted_at", { ascending: false }).order("id", { ascending: false })
-      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1)
+      .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1).abortSignal(request.signal)
       .then(({ data, error, count }) => {
-        if (active) setResult({ page, data, error, count });
+        if (!active) return;
+        if (!error && !data?.length && page > 0) {
+          setPage(page - 1);
+          return;
+        }
+        setResult({ queryKey, data: data || [], error, count });
       });
-    return () => { active = false; };
-  }, [page]);
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      request.abort();
+    };
+  }, [filter, page, queryKey]);
 
-  if (!current) return <p role="status">Loading suggestions…</p>;
-  if (current.error) return <p role="alert">Could not load suggestions. Reopen the inbox to retry.</p>;
-  if (!current.data.length) return <p>No submitted suggestions.</p>;
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) setReload(value => value + 1);
+    };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener(SUGGESTIONS_CHANGED, refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(SUGGESTIONS_CHANGED, refresh);
+    };
+  }, []);
+
+  async function manage(item, nextStatus) {
+    if (actionBusy.current) return;
+    if (nextStatus === "deleted" && !window.confirm("Move this suggestion to Deleted? You can restore it from the Deleted tab.")) return;
+    actionBusy.current = true;
+    setBusyId(item.id);
+    setActionError("");
+    try {
+      const { data, error } = await supabase.rpc("manage_app_suggestion", {
+        suggestion_id: item.id, next_status: nextStatus, expected_status: item.status,
+      }).abortSignal(AbortSignal.timeout(12000));
+      if (error) throw error;
+      if (data !== item.id) throw new Error("Missing action confirmation");
+      window.dispatchEvent(new Event(SUGGESTIONS_CHANGED));
+    } catch (failure) {
+      setActionError(failure.code === "40001"
+        ? "This suggestion changed in another session. The inbox has been refreshed."
+        : "The action could not be confirmed. Refresh the inbox before trying again.");
+      setReload(value => value + 1);
+    } finally {
+      actionBusy.current = false;
+      setBusyId(null);
+    }
+  }
 
   return (
     <section aria-label="Submitted suggestions" className="space-y-3">
-      {current.data.map(item => (
+      <div className="flex flex-wrap gap-2" aria-label="Suggestion status">
+        {[["new", "New"], ["resolved", "Resolved"], ["denied", "Denied"], ["deleted", "Deleted"]].map(([value, label]) => (
+          <button key={value} type="button" className={buttonClass}
+            aria-pressed={filter === value} disabled={Boolean(busyId)}
+            onClick={() => { setFilter(value); setPage(0); setActionError(""); }}>{label}</button>
+        ))}
+        <button type="button" className={buttonClass} disabled={Boolean(busyId)}
+          onClick={() => {
+            setReload(value => value + 1);
+            window.dispatchEvent(new Event(SUGGESTIONS_CHANGED));
+          }}>Refresh</button>
+      </div>
+      {actionError && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
+      {!current && <p role="status">Loading suggestions.</p>}
+      {current?.error && <p role="alert">Could not load suggestions. Click Refresh to try again.</p>}
+      {current && !current.error && !current.data.length && <p>No {filter} suggestions.</p>}
+      {current && !current.error && current.data.map(item => (
         <article key={item.id} className="rounded-lg border border-slate-200 p-3">
           <h3 className="font-semibold">{item.author_name}</h3>
           <time className="text-xs text-slate-600" dateTime={item.submitted_at}>
             {new Date(item.submitted_at).toLocaleString("en-US", { timeZone: "America/Chicago" })}
           </time>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm">{item.body}</p>
+          {item.reviewed_at && <p className="mt-2 text-xs capitalize text-slate-600">
+            {item.status} · {new Date(item.reviewed_at).toLocaleString("en-US", { timeZone: "America/Chicago" })}
+          </p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {item.status === "deleted" ? (
+              <button type="button" className={buttonClass} disabled={Boolean(busyId)}
+                onClick={() => void manage(item, "new")}>Restore</button>
+            ) : <>
+              {item.status !== "resolved" && <button type="button" className={buttonClass}
+                disabled={Boolean(busyId)} onClick={() => void manage(item, "resolved")}>Resolve</button>}
+              {item.status !== "denied" && <button type="button" className={buttonClass}
+                disabled={Boolean(busyId)} onClick={() => void manage(item, "denied")}>Deny</button>}
+              {item.status !== "new" && <button type="button" className={buttonClass}
+                disabled={Boolean(busyId)} onClick={() => void manage(item, "new")}>Reopen</button>}
+              <button type="button" className={`${buttonClass} text-red-700`} disabled={Boolean(busyId)}
+                onClick={() => void manage(item, "deleted")}>Delete</button>
+            </>}
+            {busyId === item.id && <span role="status" className="text-sm text-slate-600">Saving.</span>}
+          </div>
         </article>
       ))}
-      <div className="flex gap-2">
-        <button type="button" className={buttonClass} disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
-        <button type="button" className={buttonClass} disabled={(page + 1) * PAGE_SIZE >= current.count}
+      {current && !current.error && <div className="flex gap-2">
+        <button type="button" className={buttonClass} disabled={!page || Boolean(busyId)}
+          onClick={() => setPage(page - 1)}>Previous</button>
+        <button type="button" className={buttonClass} disabled={(page + 1) * PAGE_SIZE >= current.count || Boolean(busyId)}
           onClick={() => setPage(page + 1)}>Next</button>
-      </div>
+      </div>}
     </section>
   );
 }
