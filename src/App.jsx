@@ -1,3 +1,4 @@
+import { useUserActivity } from "./hooks/useUserActivity.js";
 import { helpAccess } from "./help/access.js";
 import { combinedMentalHealthSettings, combinedMentalHealthAccess } from "./utils/mentalHealthService.js";
 import { mentalHealthRegistrationEnabled } from "./utils/mentalHealthAvailability.js";
@@ -1357,24 +1358,7 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!session?.user?.id) return;
-
-    async function updateLastSeen() {
-      try {
-        await supabase
-          .from("profiles")
-          .update({ last_seen_at: new Date().toISOString() })
-          .eq("id", session.user.id);
-
-        await loadProfiles(); // refresh UI immediately
-      } catch (err) {
-        console.error("Failed to update last_seen_at:", err);
-      }
-    }
-
-    updateLastSeen();
-  }, [session]);
+  useUserActivity(session?.user?.id);
 
   async function addFormularyItem(itemForm) {
     try {
@@ -1425,19 +1409,6 @@ export default function App() {
       alert(error.message);
     }
   }
-
-  useEffect(() => {
-    if (!session?.user?.id) return;
-
-    const interval = setInterval(async () => {
-      await supabase
-        .from("profiles")
-        .update({ last_seen_at: new Date().toISOString() })
-        .eq("id", session.user.id);
-    }, 5 * 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [session]);
 
   const canOpenIntake = canStartIntake(userRole);
   const canManageRooms = canManageRoomBoard(userRole);

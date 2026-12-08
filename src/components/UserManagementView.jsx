@@ -670,7 +670,7 @@ export default function UserManagementView({
                             <div>
                               {profile.last_seen_at
                                 ? new Date(profile.last_seen_at).toLocaleString()
-                                : "Never"}
+                                : "No activity recorded"}
                             </div>
 
                             {profile.last_seen_at &&

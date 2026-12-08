@@ -292,11 +292,6 @@ export function useAuthSession() {
             return;
           }
 
-          await supabase
-            .from("profiles")
-            .update({ last_seen_at: new Date().toISOString() })
-            .eq("id", userId);
-
           console.log("PROFILE FROM onAuthStateChange:", profile, "EVENT:", event);
 
           const role = profile?.role || null;
