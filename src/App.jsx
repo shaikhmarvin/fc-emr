@@ -52,7 +52,6 @@ import {
   fetchRefillRequests,
   approveRefillRequestInSupabase,
   deleteRefillRequestInSupabase,
-  deleteRefillRequestsForPatient,
   completePhysicalTherapyNoteInSupabase,
   deletePhysicalTherapyNoteInSupabase,
 } from "./api/encounters";
@@ -130,14 +129,12 @@ import {
   createProgramEntryInSupabase,
   updateProgramEntryInSupabase,
   deleteProgramEntryInSupabase,
-  deleteProgramEntriesForPatient,
 } from "./api/programs";
 import {
   fetchPapEntries,
   createPapEntryInSupabase,
   updatePapEntryInSupabase,
   deletePapEntryInSupabase,
-  deletePapEntriesForPatient,
 } from "./api/pap";
 import {
   ROOM_OPTIONS,
@@ -5112,6 +5109,27 @@ export default function App() {
       .sort(sortRowsByDailyNumberThenTime);
   }, [allEncounterRows, selectedClinicDate, userRole, isLeadershipView]);
 
+  async function cancelDashboardVisit(patientId, encounterId) {
+    if (userRole !== "leadership") return;
+    const patient = patients.find((entry) => entry.id === patientId);
+    const encounter = patient?.encounters.find((entry) => entry.id === encounterId);
+    if (!encounter || ["cancelled", "done"].includes(encounter.status)) return;
+    if (!window.confirm(
+      `Cancel only the ${encounter.clinicDate} visit for ${getPatientBoardName(patient)}? This removes this visit from the active queue. The patient chart, this visit's documentation, and all previous visits will be kept.`
+    )) return;
+    try {
+      const cancelledAt = new Date().toISOString();
+      await updateEncounterInSupabase(encounterId, { status: "cancelled", cancelledAt });
+      setPatients((prev) => prev.map((entry) => entry.id === patientId
+        ? { ...entry, encounters: entry.encounters.map((visit) => visit.id === encounterId
+          ? { ...visit, status: "cancelled", cancelledAt } : visit) }
+        : entry));
+    } catch (error) {
+      console.error("Failed to cancel visit:", error);
+      alert(`Failed to cancel visit: ${error.message}`);
+    }
+  }
+
   async function markQueuePatientLwobs(patientId, encounterId) {
     if (userRole !== "leadership") return;
     const patient = patients.find((entry) => entry.id === patientId);
@@ -5119,7 +5137,7 @@ export default function App() {
     if (!encounter || encounter.status === "cancelled") return;
 
     const confirmed = window.confirm(
-      `Mark ${getPatientBoardName(patient)} as LWOBS (left without being seen)? This will cancel this encounter and remove the patient from the queue. The patient chart will be retained.`
+      `Mark ${getPatientBoardName(patient)} as left without being seen for the ${encounter.clinicDate} visit? This will cancel only this visit and remove it from the queue. The patient chart and all previous visits will be retained.`
     );
     if (!confirmed) return;
 
@@ -9044,50 +9062,6 @@ async function markSeenBySocialWork(encounterId) {
     }
   }
 
-  async function deletePatientCompletely(patientId) {
-    const patientToDelete = patients.find(
-      (patient) => String(patient.id) === String(patientId)
-    );
-
-    const confirmed = window.confirm(
-      "Delete this patient completely? This cannot be undone."
-    );
-    if (!confirmed) return;
-
-    try {
-      await deletePapEntriesForPatient(patientId);
-      await deleteProgramEntriesForPatient(
-        patientId,
-        patientToDelete ? getFullPatientName(patientToDelete) : "",
-        patientToDelete?.dob || ""
-      );
-      await deleteRefillRequestsForPatient(patientId);
-      await deletePatientInSupabase(patientId);
-
-      setPapEntries((prev) =>
-        prev.filter((entry) => String(entry.patientId) !== String(patientId))
-      );
-
-      setProgramEntries((prev) =>
-        prev.filter((entry) => String(entry.patientId) !== String(patientId))
-      );
-
-      setRefillRequests((prev) =>
-        prev.filter((req) => String(req.patient_id) !== String(patientId))
-      );
-
-      setPatients((prev) => prev.filter((p) => p.id !== patientId));
-
-      if (String(selectedPatientId) === String(patientId)) {
-        setSelectedPatientId(null);
-        setSelectedEncounterId(null);
-      }
-    } catch (error) {
-      console.error("Delete failed:", error);
-      alert(error.message);
-    }
-  }
-
   async function updateEncounterStatus(status) {
     if (!canManageRooms) return;
     if (leadershipActionLocked) return;
@@ -11707,7 +11681,7 @@ async function markSeenBySocialWork(encounterId) {
               canEditAllPatientFields={isLeadershipView}
               canEditPatient={isLeadershipView}
               canDeletePatient={isLeadershipView}
-              deletePatientCompletely={deletePatientCompletely}
+              onCancelVisit={cancelDashboardVisit}
               openPatientEditModal={openPatientEditModal}
               dashboardSelectedPatient={dashboardSelectedPatient}
               duplicateMrnPatientsForSelected={duplicateMrnPatientsForSelected}

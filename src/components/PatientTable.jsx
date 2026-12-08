@@ -8,8 +8,6 @@ export default function PatientTable({
   getFullPatientName,
   canEditMrn,
   canEditPatient,
-  canDeletePatient,
-  deletePatientCompletely,
   selectedPatientId,
   getPatientVisitTypeSummary,
   getPatientSpecialtySummary,
@@ -53,7 +51,6 @@ export default function PatientTable({
               <th className="p-3">Phone</th>
               <th className="p-3">Encounters</th>
               {getPatientClinicContext && <th className="p-3">Today&apos;s clinic</th>}
-              {canDeletePatient && <th className="p-3">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -104,19 +101,6 @@ export default function PatientTable({
                   </td>
                 )}
 
-                {canDeletePatient && (
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deletePatientCompletely(patient.id);
-                      }}
-                      className="text-red-600 text-xs hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                )}
               </tr>
               );
             })}
@@ -125,7 +109,7 @@ export default function PatientTable({
               <tr>
                 <td
                   className="p-4 text-slate-500"
-                  colSpan={6 + (getPatientClinicContext ? 1 : 0) + (canDeletePatient ? 1 : 0)}
+                  colSpan={6 + (getPatientClinicContext ? 1 : 0)}
                 >
                   No matching patients found.
                 </td>

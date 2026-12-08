@@ -117,10 +117,10 @@ export default function QueueView({
             setLwobsBusyId(null);
           }
         }}
-        title="Left without being seen"
-        className="min-h-[40px] rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+        title="Mark this visit as left without being seen; keeps the patient chart"
+        className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-amber-500 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {lwobsBusyId === encounter.id ? "Saving..." : "Click if Patient LWOBS"}
+        {lwobsBusyId === encounter.id ? "Saving..." : "Mark as left without being seen"}
       </button>
     );
   }

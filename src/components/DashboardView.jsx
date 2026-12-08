@@ -25,7 +25,7 @@ export default function DashboardView({
   canEditAllPatientFields,
   canEditPatient,
   canDeletePatient,
-  deletePatientCompletely,
+  onCancelVisit,
   openPatientEditModal,
   dashboardSelectedPatient,
   duplicateMrnPatientsForSelected = [],
@@ -46,6 +46,8 @@ export default function DashboardView({
   profiles = [],
   canRefillAccess = false,
 }) {
+
+  const [cancellingVisitId, setCancellingVisitId] = useState(null);
 
   const todayClinicDate = (() => {
     const now = new Date();
@@ -1145,13 +1147,31 @@ export default function DashboardView({
                 </div>
               )}
 
-              {canDeletePatient && dashboardSelectedPatient && (
-                <button
-                  onClick={() => deletePatientCompletely(dashboardSelectedPatient.id)}
-                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-                >
-                  Delete Patient
-                </button>
+              {isLeadershipView && dashboardSelectedPatient && selectedClinicDate && (
+                <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+                  <p className="text-xs text-slate-600">Cancel an individual visit. The patient chart and previous visits are kept.</p>
+                  {dashboardSelectedPatient.encounters
+                    .filter((visit) => String(visit.clinicDate || "").slice(0, 10) === selectedClinicDate)
+                    .map((visit) => (
+                      <div key={visit.id} className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold">{getFullPatientName(dashboardSelectedPatient)} · {formatDate(visit.clinicDate)} · {visit.specialtyType || VISIT_TYPE_BADGE_STYLES[getEncounterVisitTypeKey(visit)]?.label || "General"}</span>
+                        {["cancelled", "done"].includes(visit.status) ? (
+                          <span className="text-xs text-slate-500">{visit.status === "cancelled" ? "Cancelled / LWOBS" : "Completed"}</span>
+                        ) : (
+                          <button type="button" disabled={cancellingVisitId !== null}
+                            onClick={async () => {
+                              if (cancellingVisitId !== null) return;
+                              setCancellingVisitId(visit.id);
+                              try { await onCancelVisit(dashboardSelectedPatient.id, visit.id); }
+                              finally { setCancellingVisitId(null); }
+                            }}
+                            className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50">
+                            {cancellingVisitId === visit.id ? "Saving..." : "Cancel this visit"}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                </div>
               )}
             </div>
           )}
@@ -1173,8 +1193,6 @@ export default function DashboardView({
         getFullPatientName={getFullPatientName}
         canEditMrn={canEditMrn}
         canEditPatient={canEditPatient}
-        canDeletePatient={canDeletePatient}
-        deletePatientCompletely={deletePatientCompletely}
         selectedPatientId={dashboardSelectedPatient?.id}
       />
     </div>
