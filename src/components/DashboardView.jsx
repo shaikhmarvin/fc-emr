@@ -1148,7 +1148,7 @@ export default function DashboardView({
               )}
 
               {isLeadershipView && dashboardSelectedPatient && selectedClinicDate && (
-                <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+                <div data-help="cancel-visit" className="space-y-2 rounded-xl border border-slate-200 p-3">
                   <p className="text-xs text-slate-600">Cancel an individual visit. The patient chart and previous visits are kept.</p>
                   {dashboardSelectedPatient.encounters
                     .filter((visit) => String(visit.clinicDate || "").slice(0, 10) === selectedClinicDate)

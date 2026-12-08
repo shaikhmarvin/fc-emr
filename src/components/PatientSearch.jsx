@@ -1,6 +1,6 @@
 function PatientSearch({ searchForm, setSearchForm }) {
   return (
-    <div className="rounded-2xl bg-white p-3 shadow sm:p-4">
+    <div data-help="patient-search" className="rounded-2xl bg-white p-3 shadow sm:p-4">
       <h3 className="mb-3 text-lg font-semibold">Patient Search</h3>
 
       <div className="space-y-3">

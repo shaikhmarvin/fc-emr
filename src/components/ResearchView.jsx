@@ -326,7 +326,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
         {startDate && endDate && startDate > endDate && <p role="alert" className="text-sm text-red-700">Choose a From date on or before the Through date.</p>}
         <nav aria-label="Research studies" className="research-navigation">
           {[["patients", "Patients & returns"], ["chronic", "Chronic conditions management"], ["access", "Language & access"], ["times", "Visit times"], ["pharmacy", "Pharmacy & refills"], ["screening", "Screening"], ["visit-search", "Visit search"], ["specialty", "Specialty tracker"], ["satisfaction", "Satisfaction Survey"]].map(([key, label]) => (
-            <button key={key} type="button" aria-current={study === key ? "page" : undefined} aria-controls="research-study-panel" onClick={() => { setStudy(key); setDailyPage(0); }} className={study === key ? "research-nav-active" : ""}>{label}</button>
+            <button data-help={`research-${key}`} key={key} type="button" aria-current={study === key ? "page" : undefined} aria-controls="research-study-panel" onClick={() => { setStudy(key); setDailyPage(0); }} className={study === key ? "research-nav-active" : ""}>{label}</button>
           ))}
         </nav>
         <div id="research-study-panel" className="research-study-panel">

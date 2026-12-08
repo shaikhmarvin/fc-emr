@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HELP_GUIDES, availableHelpGuides, searchHelp } from './catalog.js';
+import { helpAccess } from './access.js';
+const leader = helpAccess({ role: 'leadership', leadership: true, dashboard: true, refill: true, programs: true, specialty: true, research: true });
+const guides = availableHelpGuides(HELP_GUIDES, leader);
+test('catalog IDs, destinations and instructions remain valid', () => {
+  assert.equal(new Set(HELP_GUIDES.map(item => item.id)).size, HELP_GUIDES.length);
+  for (const item of HELP_GUIDES) {
+    assert.ok(item.title && item.category && item.keywords, item.id);
+    assert.ok(item.steps.length >= 2 && item.steps.every(step => step.text?.trim()), item.id);
+    assert.ok(!item.destination || [...leader.views, 'lab-queue'].includes(item.destination), item.id);
+  }
+});
+test('common questions and aliases find intended tasks', () => {
+  for (const [query, id] of [['How do I cancel a visit?', 'cancel-visit'], ['LWOBS', 'lwobs'], ['patient left', 'lwobs'], ['PT notes', 'pt-notes'], ['import labs', 'lab-import'], ['satisfaction survey', 'survey-control'], ['social work', 'social-work'], ['how do I turn off surveys', 'survey-control'], ['delete patient', 'cancel-visit'], ['MRN', 'dashboard']]) {
+    assert.ok(searchHelp(guides, query).some(item => item.id === id), query);
+  }
+});
+test('ranking, empty searches and topic filters', () => {
+  assert.equal(searchHelp(guides, 'LWOBS')[0].id, 'lwobs');
+  assert.equal(searchHelp(guides, 'PT notes')[0].id, 'pt-notes');
+  assert.equal(searchHelp(guides, 'nonsense unknown feature').length, 0);
+  assert.equal(searchHelp(guides, '').length, guides.length);
+  assert.ok(searchHelp(guides, '', 'Labs').every(item => item.category === 'Labs'));
+});
+test('restricted roles cannot discover leadership actions', () => {
+  for (const role of ['student', 'undergraduate', 'lab', 'pharmacy', 'social_work', 'physical_therapy']) {
+    const access = helpAccess({ role, dashboard: role === 'undergraduate', programs: role === 'physical_therapy', specialty: role === 'physical_therapy' });
+    const visible = availableHelpGuides(HELP_GUIDES, access);
+    for (const id of ['cancel-visit', 'lwobs', 'users', 'survey-control', 'pap', 'merge']) assert.ok(!visible.some(item => item.id === id), `${role}: ${id}`);
+    assert.ok(!access.views.includes('users') && !access.views.includes('research'));
+  }
+});
+test('capabilities independently control research, specialty, and lab navigation', () => {
+  assert.ok(!availableHelpGuides(HELP_GUIDES, { ...leader, views: leader.views.filter(view => view !== 'research') }).some(item => item.category === 'Research'));
+  const pt = helpAccess({ role: 'physical_therapy', programs: true, specialty: true });
+  assert.ok(pt.views.includes('programs') && !pt.views.includes('dashboard'));
+  const lab = helpAccess({ role: 'lab' });
+  assert.ok(lab.views.includes('lab-import') && lab.views.includes('lab-queue') && !lab.views.includes('chart'));
+});
+
+test('program-specific guides follow assigned specialties', () => {
+  const access = helpAccess({ role: 'physical_therapy', programs: true, specialty: true, specialties: ['Physical Therapy'] });
+  const visible = availableHelpGuides(HELP_GUIDES, access);
+  assert.ok(visible.some(item => item.id === 'pt-schedule'));
+  assert.ok(!visible.some(item => ['ophtho', 'dermatology', 'counseling'].includes(item.id)));
+});

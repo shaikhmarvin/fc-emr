@@ -1,3 +1,4 @@
+import { helpAccess } from "./help/access.js";
 import { combinedMentalHealthSettings, combinedMentalHealthAccess } from "./utils/mentalHealthService.js";
 import { mentalHealthRegistrationEnabled } from "./utils/mentalHealthAvailability.js";
 import { generalRoomReservation } from "./utils/roomReservations.js";
@@ -29,7 +30,7 @@ import { clinicEventForDate, womensHealthChiefComplaint } from "./utils/clinicEv
 import { isolateGeneralVisitUpdates } from "./utils/encounterProgress.js";
 import { specialtyCheckIns } from "./utils/specialtyCheckInNotifications.js";
 import { specialtyProgram, specialtyReportingGroup, matchesSpecialtyFilter } from "./utils/specialtyTracker.js";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { createPatientInSupabase, updatePatientInSupabase, mergePatientsByMrnInSupabase, mergePatientsInSupabase } from "./api/patients";
 import {
@@ -37,6 +38,7 @@ import {
   extractPatientNameFromLabText as extractPatientNameFromLabTextFromParser,
   formatPatientName,
 } from "./lib/labParser";
+const SearchHelp = lazy(() => import("./components/SearchHelp.jsx"));
 window.testLabParser = parseLabsFromText;
 import LabImportView from "./components/LabImportView";
 import LabQueueView from "./components/LabQueueView";
@@ -1650,6 +1652,8 @@ export default function App() {
   const [registrationPatientId, setRegistrationPatientId] = useState(null);
   const [registrationEncounterId, setRegistrationEncounterId] = useState(null);
 
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpMounted, setHelpMounted] = useState(false);
   const [activeView, setActiveView] = useState(() => {
     return window.localStorage.getItem("active-view") || "dashboard";
   });
@@ -11579,6 +11583,7 @@ async function markSeenBySocialWork(encounterId) {
           handleResetSession={handleResetSession}
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
+          onOpenHelp={() => { setHelpMounted(true); setHelpOpen(true); }}
           onOpenStickyNotes={openStickyNotes}
           onOpenSuggestions={authReady && userRole ? () => setSuggestionsOpen(true) : undefined}
           isAdmin={isAdmin}
@@ -11588,6 +11593,19 @@ async function markSeenBySocialWork(encounterId) {
           onToggleMedicalSoap={toggleMedicalSoap}
           onManageSignature={() => openSignatureManager()}
         />
+
+        {userRole && helpMounted && <Suspense fallback={helpOpen ? <div role="status" className="fixed right-4 top-24 z-[90] rounded-xl border bg-white p-4 shadow-lg">Loading Search &amp; Help… <button type="button" onClick={() => setHelpOpen(false)} className="ml-2 text-blue-700">Close</button></div> : null}>
+          <SearchHelp open={helpOpen} onClose={() => setHelpOpen(false)}
+            hasPatient={Boolean(selectedPatient)}
+            access={helpAccess({ role: userRole, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess })}
+            onNavigate={view => {
+              const access = helpAccess({ role: userRole, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess });
+              if (!access.views.includes(view)) return;
+              if (view === "chart" && !selectedPatient) {
+                setActiveView(access.views.includes("dashboard") ? "dashboard" : access.views.includes("pharmacy-queue") ? "pharmacy-queue" : access.views.includes("specialty-queue") ? "specialty-queue" : "queue");
+              } else setActiveView(view);
+            }} />
+        </Suspense>}
 
         {userRole && suggestionsOpen && (
           <AppSuggestions key={session.user.id} authorId={session.user.id} isAdmin={isAdmin} newSuggestionCount={newSuggestionCount}
@@ -11610,7 +11628,7 @@ async function markSeenBySocialWork(encounterId) {
                 </label>
 
                 <input
-                  type="file"
+                  data-help="lab-upload" type="file"
                   accept="application/pdf,image/*"
                   disabled={ocrUploading}
                   className="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"

@@ -78,7 +78,7 @@ export default function SatisfactionResearch({ startDate, endDate, readOnly = fa
         {!readOnly && <button type="button" role="switch" aria-label="Allow new survey responses"
           aria-checked={collection?.enabled === true}
           disabled={typeof collection?.enabled !== "boolean" || savingCollection}
-          onClick={toggleCollection}
+          data-help="survey-collection" onClick={toggleCollection}
           className={`rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${collection?.enabled
             ? "border-emerald-300 bg-emerald-50 text-emerald-800"
             : "border-slate-300 bg-white text-slate-700"}`}>

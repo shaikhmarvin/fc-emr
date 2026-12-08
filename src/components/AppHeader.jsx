@@ -8,6 +8,7 @@ export default function AppHeader({
   handleResetSession,
   sidebarOpen,
   setSidebarOpen,
+  onOpenHelp,
   onOpenStickyNotes,
   onOpenSuggestions,
   isAdmin = false,
@@ -76,6 +77,7 @@ export default function AppHeader({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-3 lg:flex-shrink-0">
+        {onOpenHelp && <button type="button" onClick={onOpenHelp} aria-haspopup="dialog" className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100">Search &amp; Help</button>}
         <div className="text-right text-sm">
           <p className="font-medium text-slate-800">
             {user?.user_metadata?.full_name || "User"}
@@ -89,13 +91,14 @@ export default function AppHeader({
           <>
           <button
             type="button"
-            onClick={onToggleMedicalSoap}
+            data-help="medical-soap" onClick={onToggleMedicalSoap}
             disabled={chartingSettingsBusy}
             className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${medicalSoapEnabled ? "bg-emerald-600 hover:bg-emerald-700" : "bg-slate-600 hover:bg-slate-700"}`}
           >
             Medical SOAP: {medicalSoapEnabled ? "On" : "Off"}
           </button>
           <button
+            data-help="display-board"
             onClick={() => {
               const url = `${window.location.origin}${window.location.pathname}?display=board`;
               window.open(url, "_blank", "width=1600,height=900");
@@ -108,12 +111,12 @@ export default function AppHeader({
         )}
 
         {["attending", "physical_therapy"].includes(userRole) ? (
-          <button type="button" onClick={onManageSignature} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
+          <button type="button" data-help="signature" onClick={onManageSignature} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">
             My Signature
           </button>
         ) : null}
 
-        {onOpenSuggestions && <button type="button" onClick={onOpenSuggestions}
+        {onOpenSuggestions && <button type="button" data-help="suggestions" onClick={onOpenSuggestions}
           className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700">
           App Suggestions
           {isAdmin && newSuggestionCount > 0 && <span aria-label={`${newSuggestionCount} new suggestions`}
@@ -122,7 +125,7 @@ export default function AppHeader({
 
         <button
           type="button"
-          onClick={() => onOpenStickyNotes?.()}
+          data-help="sticky-notes" onClick={() => onOpenStickyNotes?.()}
           className="rounded-lg bg-yellow-400 px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-yellow-300"
         >
           Sticky Notes
