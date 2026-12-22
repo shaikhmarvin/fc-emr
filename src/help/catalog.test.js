@@ -13,7 +13,7 @@ test('catalog IDs, destinations and instructions remain valid', () => {
   }
 });
 test('common questions and aliases find intended tasks', () => {
-  for (const [query, id] of [['How do I cancel a visit?', 'cancel-visit'], ['LWOBS', 'lwobs'], ['patient left', 'lwobs'], ['PT notes', 'pt-notes'], ['import labs', 'lab-import'], ['satisfaction survey', 'survey-control'], ['social work', 'social-work'], ['how do I turn off surveys', 'survey-control'], ['delete patient', 'cancel-visit'], ['MRN', 'dashboard']]) {
+  for (const [query, id] of [['How do I cancel a visit?', 'cancel-visit'], ['LWOBS', 'lwobs'], ['patient left', 'lwobs'], ['PT notes', 'pt-notes'], ['import labs', 'lab-import'], ['missing historical a1c', 'historical-a1c'], ['satisfaction survey', 'survey-control'], ['social work', 'social-work'], ['how do I turn off surveys', 'survey-control'], ['delete patient', 'cancel-visit'], ['MRN', 'dashboard']]) {
     assert.ok(searchHelp(guides, query).some(item => item.id === id), query);
   }
 });

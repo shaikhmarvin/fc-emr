@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareHistoricalLab, hasHistoricalLabDuplicate } from './historicalLabs.js';
+import { prepareHistoricalLab, hasHistoricalLabDuplicate, paperChartA1cDraft } from './historicalLabs.js';
 import { researchClinicalStatus } from './researchClinicalStatus.js';
 import { buildClinicalResearchStats } from './clinicalResearchStats.js';
 import { importedLabFlag } from './labFlags.js';
@@ -33,4 +33,16 @@ test('duplicate detection checks patient and encounter labs and allows different
   assert.equal(hasHistoricalLabDuplicate({ importedSendOutLabs: [lab] }, lab), true);
   assert.equal(hasHistoricalLabDuplicate({ encounters: [{ imported_send_out_labs: [lab] }] }, lab), true);
   assert.equal(hasHistoricalLabDuplicate({ importedSendOutLabs: [{ ...lab, collectedDate: '2020-01-01' }] }, lab), false);
+});
+
+test('quick A1c entry prepares a paper chart percentage and detects equivalent saved results', () => {
+  const lab = prepareHistoricalLab(paperChartA1cDraft(draft.collectedDate, '8.20'), context);
+  assert.equal(lab.units, '%');
+  assert.equal(lab.value, '8.2');
+  assert.equal(lab.sourceFileName, 'Paper chart');
+  assert.throws(() => paperChartA1cDraft(draft.collectedDate, '-2'));
+  assert.equal(hasHistoricalLabDuplicate({ importedSendOutLabs: [{ ...lab, value: '8.20' }] }, lab), true);
+  const visit = { clinic_date: draft.collectedDate, in_house_labs: { core: { a1c: { value: '8.20' } } } };
+  assert.equal(hasHistoricalLabDuplicate({ encounters: [visit] }, lab), true);
+  assert.equal(hasHistoricalLabDuplicate({ encounters: [{ ...visit, status: 'cancelled' }] }, lab), false);
 });

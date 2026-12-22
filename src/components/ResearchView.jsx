@@ -41,7 +41,7 @@ function Breakdown({ title, values, total, onSelect }) {
   );
 }
 
-export default function ResearchView({ isActive = true, patients = [], programEntries = [], womensHealthEventDate = "", isResearchOwner = false, leadershipAccessEnabled = false, onLeadershipAccessChange, onOpenPatientChart, readOnly = false }) {
+export default function ResearchView({ isActive = true, patients = [], programEntries = [], womensHealthEventDate = "", isResearchOwner = false, leadershipAccessEnabled = false, onLeadershipAccessChange, onOpenPatientChart, onSaveHistoricalA1c, readOnly = false }) {
   const today = new Date().toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(`${today.slice(0, 4)}-01-01`);
   const [endDate, setEndDate] = useState(today);
@@ -393,7 +393,7 @@ export default function ResearchView({ isActive = true, patients = [], programEn
         {study === "chronic" && <section aria-label="Chronic conditions management">
           <h2 className="text-lg font-semibold text-slate-900">Chronic conditions management</h2>
           <p className="mt-1 text-sm text-slate-600">BP and A1C outcomes for the selected dates and clinic event. Click an outcome to inspect patients or find missing readings.</p>
-        <ClinicalResearchStats isActive={isActive} key={`${clinicEvent}-${startDate}-${endDate}-`} groups={report.groups} patients={patients} dateRange={{ startDate, endDate, clinicEvent }} onOpenPatientChart={onOpenPatientChart} />
+        <ClinicalResearchStats isActive={isActive} key={`${clinicEvent}-${startDate}-${endDate}-`} groups={report.groups} patients={patients} dateRange={{ startDate, endDate, clinicEvent }} onOpenPatientChart={onOpenPatientChart} onSaveHistoricalA1c={readOnly ? undefined : onSaveHistoricalA1c} />
 
 
         </section>}

@@ -4,13 +4,13 @@ import { buildClinicalResearchStats, filterClinicalPatients } from '../lib/clini
 import ResearchDetailSort from './ResearchDetailSort.jsx';
 import { sortResearchDetails } from '../lib/researchDetailSort.js';
 const number = value => value === null ? '—' : value.toFixed(1);
-export default function ClinicalResearchStats({ isActive = true, groups, patients = [], dateRange, onOpenPatientChart }) {
+export default function ClinicalResearchStats({ isActive = true, groups, patients = [], dateRange, onOpenPatientChart, onSaveHistoricalA1c }) {
   const [detail, setDetail] = useState(null);
   const inspect = (cohort, key, stats, filter = 'all') => setDetail({ cohortLabel: cohort.label, measure: key, title: cohort.label + ': ' + (key === 'a1c' ? 'A1C' : key === 'systolic' ? 'Systolic BP' : 'Diastolic BP'), stats, filter });
   const cohorts = buildClinicalResearchStats(groups, patients, dateRange);
   const currentDetail = detail && { ...detail, stats: cohorts.find(cohort => cohort.label === detail.cohortLabel)?.measures[detail.measure] || detail.stats };
   return <section className="mt-6 space-y-4" aria-label="BP and A1C research summaries">
-    {detail && <OutcomeDetails isActive={isActive} detail={currentDetail} patients={patients} onOpenPatientChart={onOpenPatientChart} onClose={() => setDetail(null)} />}
+    {detail && <OutcomeDetails isActive={isActive} detail={currentDetail} patients={patients} onOpenPatientChart={onOpenPatientChart} onSaveHistoricalA1c={onSaveHistoricalA1c} onClose={() => setDetail(null)} />}
     <div><h3 className="text-lg font-semibold text-slate-900">BP and A1C Outcomes</h3>
       <p className="mt-1 text-sm text-slate-600">Uses patients from the selected general-clinic visits and filters. A1C also includes results saved directly to their charts by collection date within the selected dates. BP includes patients with HTN; A1C includes patients with DM.</p></div>
     <ResearchCalculations section="clinical" />
@@ -45,11 +45,24 @@ export default function ClinicalResearchStats({ isActive = true, groups, patient
   </section>;
 }
 
-function OutcomeDetails({ isActive, detail, patients, onOpenPatientChart, onClose }) {
+function OutcomeDetails({ isActive, detail, patients, onOpenPatientChart, onSaveHistoricalA1c, onClose }) {
   const dialogRef = useRef(null);
   const detailScrollRef = useRef(0);
   const [filter, setFilter] = useState(detail.filter);
   const [sort, setSort] = useState('newest');
+  const [entry, setEntry] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const dateInput = useRef(null);
+  useEffect(() => { if (entry) dateInput.current?.focus(); }, [entry]);
+
+  function addA1cButton(patient, name, date = '') {
+    if (detail.measure !== 'a1c' || !patient || !onSaveHistoricalA1c) return null;
+    return <button type="button" data-help="historical-a1c" disabled={saving}
+      className="rounded-lg border border-teal-700 px-3 py-2 text-teal-800 disabled:opacity-50"
+      onClick={() => setEntry({ patientId: patient.id, name, mrn: patient.mrn, date })}>
+      Add A1c
+    </button>;
+  }
   useEffect(() => {
     if (!isActive) return;
     const previousFocus = document.activeElement;
@@ -75,6 +88,8 @@ function OutcomeDetails({ isActive, detail, patients, onOpenPatientChart, onClos
       <div className="p-4"><label className="text-sm font-semibold">Reading status <select className="ml-2 rounded-lg border p-2" value={filter} onChange={event => setFilter(event.target.value)}>
         {[['all', 'All patients'], ['missing', 'Visits missing reading'], ['visits', 'All visits'], ['visitReadings', 'Visits with reading'], ['noReadings', 'Patients with no readings'], ['available', 'With reading'], ['paired', 'With follow-up'], ['single', 'One dated reading; no follow-up'], ['noFollowup', 'Missing follow-up (fewer than 2 dates)'], ['lower', 'Lower'], ['unchanged', 'Same'], ['higher', 'Higher']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label><p className="mt-2 text-xs text-slate-500">Visits missing reading checks each general-clinic encounter separately. A reading from another visit does not fill the gap. A1C chart results match by collection date. Refill-only visits are excluded.</p></div>
+      {entry && <HistoricalA1cForm key={entry.patientId + ':' + entry.date} entry={entry} dateInput={dateInput}
+        saving={saving} setSaving={setSaving} onSave={onSaveHistoricalA1c} onClose={() => setEntry(null)} />}
       <div className="research-dialog-body">{visitMode ? <table className="research-table">
         <thead><tr>{['Patient', 'MRN', 'Visit date', 'Reading', 'Chart'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
         <tbody>{visitRows.map(visit => {
@@ -84,7 +99,7 @@ function OutcomeDetails({ isActive, detail, patients, onOpenPatientChart, onClos
             <td data-label="MRN" className="p-3">{patient?.mrn || '—'}</td>
             <td data-label="Visit date" className="whitespace-nowrap p-3">{visit.date}</td>
             <td data-label="Reading" className="p-3">{visit.value === null ? 'Missing reading' : number(visit.value)}</td>
-            <td data-label="Chart" className="p-3"><button type="button" disabled={!patient || !onOpenPatientChart} className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50" onClick={() => onOpenPatientChart?.(patient.id, visit.encounterId)}>Open visit</button></td>
+            <td data-label="Chart" className="space-x-2 p-3"><button type="button" disabled={!patient || !onOpenPatientChart} className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50" onClick={() => onOpenPatientChart?.(patient.id, visit.encounterId)}>Open visit</button>{addA1cButton(patient, visit.patientName || patient?.name, visit.date)}</td>
           </tr>;
         })}{!visitRows.length && <tr><td colSpan={5} className="p-4 text-slate-500">No visits match this reading status.</td></tr>}</tbody>
       </table> : <table className="research-table">
@@ -102,10 +117,53 @@ function OutcomeDetails({ isActive, detail, patients, onOpenPatientChart, onClos
             <td data-label="First / only reading" className="p-3">{reading(first)}</td>
             <td data-label="Latest follow-up reading" className="p-3">{item.days.length >= 2 ? reading(latest) : '—'}</td>
             <td data-label="Change" className="p-3">{item.days.length >= 2 ? number(latest.value - first.value) : first ? 'Needs another dated reading' : '—'}</td>
-            <td data-label="Chart" className="p-3"><button type="button" disabled={!patient || !onOpenPatientChart} className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50" onClick={() => { onOpenPatientChart?.(patient.id, source?.encounter?.id); }}>Open visit</button></td>
+            <td data-label="Chart" className="space-x-2 p-3"><button type="button" disabled={!patient || !onOpenPatientChart} className="rounded-lg bg-blue-600 px-3 py-2 text-white disabled:opacity-50" onClick={() => { onOpenPatientChart?.(patient.id, source?.encounter?.id); }}>Open visit</button>{addA1cButton(patient, item.patientName || patient?.name)}</td>
           </tr>;
         })}{!rows.length && <tr><td colSpan={8} className="p-4 text-slate-500">No patients match this reading status.</td></tr>}</tbody>
       </table>}</div>
     </div>
   </dialog>;
+}
+
+function HistoricalA1cForm({ entry, dateInput, saving, setSaving, onSave, onClose }) {
+  const [date, setDate] = useState(entry.date);
+  const [value, setValue] = useState('');
+  const [saved, setSaved] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    setSaved('');
+    setError('');
+    try {
+      await onSave(entry.patientId, date, value);
+      setSaved(`Saved ${value}% for ${date}.`);
+      setDate('');
+      setValue('');
+    } catch (failure) {
+      setError(failure.message || 'Could not save the A1c. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <form onSubmit={submit} className="border-y border-teal-200 bg-teal-50 px-4 py-3">
+    <h3 className="text-sm font-semibold">Historical A1c for {entry.name}{entry.mrn && ` (MRN ${entry.mrn})`}</h3>
+    <fieldset disabled={saving} className="mt-2 flex flex-wrap items-end gap-2">
+      <label className="text-sm">Collection date
+        <input ref={dateInput} required type="date" value={date} onChange={event => setDate(event.target.value)}
+          className="block rounded-lg border border-slate-300 bg-white p-2" />
+      </label>
+      <label className="text-sm">A1c (%)
+        <input required type="number" inputMode="decimal" step="any" max="100" value={value} onChange={event => setValue(event.target.value)}
+          className="block w-24 rounded-lg border border-slate-300 bg-white p-2" />
+      </label>
+      <button type="submit" className="rounded-lg bg-teal-700 px-3 py-2 text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save A1c'}</button>
+      <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-slate-700">Close entry</button>
+    </fieldset>
+    {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    {saved && <p role="status" className="mt-2 text-sm text-teal-800">{saved}</p>}
+  </form>;
 }
