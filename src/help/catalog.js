@@ -13,9 +13,10 @@ export const HELP_GUIDES = [
     { text: 'Find the individual visit cancellation controls beside the patient tools. Verify the name, date, and visit type.', target: 'cancel-visit' },
     'Select Cancel this visit and read the confirmation. Only that encounter is cancelled; the chart, documentation, and other visits stay saved. Completed visits cannot be cancelled here.',
   ], { roles: ['leadership'], note: 'Cancelled visits currently share the LWOBS / cancelled reporting category. Cancellation does not delete the visit.' }),
-  guide('lwobs', 'Mark a patient as left without being seen', 'Clinic flow', 'queue', 'lwobs lwbs left early walked out waiting leave undo', [
-    'Locate the correct patient in General Clinic and verify the visit.',
+  guide('lwobs', 'Mark a patient as left without being seen', 'Clinic flow', 'queue', 'lwobs lwbs left early walked out waiting leave undo assigned room board', [
+    'Locate the correct patient in General Clinic and verify the visit. For a patient assigned to a student or upper level, look under Already Assigned / In Progress.',
     { text: 'Use Mark as left without being seen only after confirming the patient has left.', target: 'lwobs' },
+    'For a patient assigned to a room, you can also open Change Status on their Room Board card and choose Mark as left without being seen.',
     'Read the confirmation before accepting. The visit leaves the active queue, while the chart and previous visits remain saved.',
   ], { roles: ['leadership'], note: 'For an incorrect cancellation, ask leadership to review the visit before making further changes.' }),
   guide('edit-patient', 'Correct patient information', 'Patients', 'dashboard', 'edit name mrn dob phone address demographics wrong birthday', ['Find and open the correct patient, then return to the Dashboard.', 'Choose Edit Patient Info. Check the MRN and date of birth before changing demographics.', 'Save the correction and verify the updated information.']),
@@ -26,6 +27,17 @@ export const HELP_GUIDES = [
   guide('survey-intake', 'Collect a patient satisfaction survey', 'Intake', 'registration', 'survey satisfaction returning previous visit finalize patient questionnaire', ['Open leadership intake for an eligible returning patient.', 'Open Satisfaction Survey when collection is enabled. Let the patient answer the questions.', 'Review completeness before finalizing. Finalized responses are locked.'], { roles: ['leadership'], note: 'The survey is available only when collection is enabled and the patient meets the prior-visit eligibility rules.' }),
   guide('queue', 'Find and assign general clinic patients', 'Clinic flow', 'queue', 'general waiting queue assign students upper level ready room', ['Open General Clinic and locate the correct visit.', 'Review readiness, requested services, and existing assignments.', 'Use the available assignment controls for your role. Verify the saved assignment before continuing.']),
   guide('rooms', 'Manage rooms and patient flow', 'Clinic flow', 'board', 'room board roomed elevator upstairs reserve move release', ['Open Room Board and check current room occupancy.', 'Leadership can use room and status controls to place or move a patient.', 'Verify the patient and room before confirming a change. Follow specialty room reservations.']),
+  guide('complete-presentation', 'Mark a patient presentation complete', 'Clinic flow', 'queue', 'presented patient presentation completed room board general queue attending resident', [
+    'Find the roomed or in-progress visit in General Clinic or on the Room Board.',
+    { text: 'After the patient has been presented, select Patient Has Been Presented on the correct visit.', target: 'complete-presentation' },
+    'Verify the status reads Completed Presentation. The visit stays active and the room remains occupied until the visit is completed.',
+  ], { roles: ['attending', 'resident'] }),
+  guide('room-status', 'Change patient status on the Room Board', 'Clinic flow', 'board', 'room board status start visit in visit done complete free room return ready clear assignment', [
+    'Open Room Board, choose the clinic date, and find the patient shown at the top of the occupied room card.',
+    { text: 'Choose Change Status to start or complete a visit, return the patient to Ready, or mark the patient as left without being seen.', target: 'room-status' },
+    'Verify the patient and room in the confirmation. Returning to Ready clears the room and team assignment. Completing the visit frees the room.',
+    'Use Mark as left without being seen after confirming the patient left before being seen. This removes the visit from the active queue and Room Board and preserves the chart.',
+  ], { roles: ['leadership'] }),
   guide('display', 'Open the waiting-room display board', 'Clinic flow', 'board', 'display television tv public board message announcement', [{ text: 'Use Open Display Board in the header to open a separate display window.', target: 'display-board' }, 'Place the display window on the intended monitor.', 'Use the board messaging controls when an announcement is needed.'], { roles: ['leadership'] }),
   guide('pharmacy', 'Track pharmacy requests and pickup', 'Pharmacy', 'pharmacy-queue', 'meds medications ready picked up refill fill dispense pharmacy', ['Open Pharmacy Queue and locate the correct patient and visit.', 'Review medication requests and the current fill status.', 'Use the available controls to update readiness or pickup after verifying the actual outcome.']),
   guide('medrec', 'Review medications and refill needs', 'Pharmacy', 'chart', 'medication reconciliation med rec runout refill due prescription dosage', ['Open the intended patient and visit.', 'Review medications, doses, and remaining supply in the chart.', 'Use medication or refill controls available to your role and verify the saved details.']),
@@ -41,7 +53,7 @@ export const HELP_GUIDES = [
   guide('lab-queue', 'Work through the in-house lab queue', 'Labs', 'lab-queue', 'istat a1c urinalysis flu covid strep mono specimen in house', ['Open Lab Queue and select the correct patient.', 'Review the requested in-house tests.', 'Enter and verify results using the available lab controls.']),
   guide('chart', 'Open a chart and choose the correct encounter', 'Charting', 'chart', 'chart patient previous encounter visit date history note', ['Find the patient through an available queue or the Dashboard.', 'Open the chart and choose the intended visit from the encounter history.', 'Verify the date and visit type before entering notes, orders, or results.']),
   guide('soap', 'Write and review medical SOAP notes', 'Charting', 'chart', 'soap subjective objective assessment plan student note sign cosign attending resident', ['Open the correct patient and visit. Medical SOAP must be enabled to use the medical note workflow.', 'Enter the note and use the available save or review controls.', 'Follow the sign-off controls for your role. Resident notes require final attending sign-off.'], { roles: ['leadership', 'student', 'upper_level', 'resident', 'attending'] }),
-  guide('soap-toggle', 'Enable or disable Medical SOAP', 'Administration', 'queue', 'medical soap on off note option charting setting', [{ text: 'Locate Medical SOAP in the header.', target: 'medical-soap' }, 'Choose the toggle to change whether the medical note workflow is enabled.', 'Check the displayed On / Off state before continuing.'], { roles: ['leadership'] }),
+  guide('soap-toggle', 'Enable or disable Medical SOAP', 'Administration', 'queue', 'medical soap on off note option charting setting', [{ text: 'Sign in as an admin and locate Medical SOAP in the header.', target: 'medical-soap' }, 'Choose the toggle to change whether the medical note workflow is enabled.', 'Check the displayed On / Off state before continuing.'], { adminOnly: true }),
   guide('allergies', 'Review or update allergies', 'Charting', 'chart', 'allergy allergies reaction drug nkda', ['Open the patient chart and review existing allergies.', 'Use the allergy controls available for your role to record the allergen and reaction.', 'Check for duplicate entries and verify the saved record.']),
   guide('vitals', 'Find current and previous vital signs', 'Charting', 'chart', 'blood pressure bp weight bmi temperature pulse oxygen vital history', ['Open the patient chart and review the current encounter vitals.', 'Use vital history to compare measurements from other dates.', 'Confirm measurement date and units before interpreting a change.']),
   guide('export', 'Download or print patient records', 'Charting', 'chart', 'pdf print export summary download records labs', ['Open the intended patient and encounter.', 'Use the available PDF or export controls.', 'Check the name, visit date, and included records before printing or sharing.']),
@@ -89,6 +101,7 @@ const SPECIALTY_GUIDES = {
 };
 export function availableHelpGuides(guides, access) {
   return guides.filter(item => (!item.roles || item.roles.includes(access.role)) &&
+    (!item.adminOnly || access.admin) &&
     (!item.destination || access.views.includes(item.destination)) &&
     (!SPECIALTY_GUIDES[item.id] || access.leadership || SPECIALTY_GUIDES[item.id].some(name => (access.specialties || []).includes(name))));
 }

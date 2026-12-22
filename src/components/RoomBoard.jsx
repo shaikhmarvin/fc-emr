@@ -1,7 +1,14 @@
 import BreastExamBadge from "./BreastExamBadge";
+import PresentationButton from "./PresentationButton";
 import { useEffect, useState } from "react";
-import { getStatusLabel } from "../utils";
+import { canCompletePresentation, getEncounterStatusLabel, isGeneralVisitComplete } from "../utils";
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey, isGeneralClinicEncounter } from "../constants";
+
+const STATUS_ACTIONS = {
+  in_visit: "Start Visit",
+  done: "Complete Visit / Free Room",
+  ready: "Return to Ready / Clear Assignment",
+};
 
 function normalizeName(value) {
   return (value || "").trim();
@@ -101,6 +108,10 @@ export default function RoomBoard({
   selectedEncounter,
   openPatientChart,
   isLeadershipView,
+  updateEncounterStatus,
+  onMarkLwobs,
+  onCompletePresentation,
+  leadershipActionLocked,
   SPECIALTY_ROOM_RULES,
   todayStaffRoster,
   onTodayStaffRosterChange,
@@ -124,6 +135,7 @@ export default function RoomBoard({
   const [messageBusy, setMessageBusy] = useState(false);
   const [messageStatus, setMessageStatus] = useState("");
   const [boardMessageExpanded, setBoardMessageExpanded] = useState(false);
+  const [savingRoomStatus, setSavingRoomStatus] = useState(false);
 
   const activeSpecialtyNames = specialtyNames || tonightSpecialtyNames;
   const activeReservedRooms = reservedRooms || tonightReservedRooms;
@@ -481,7 +493,7 @@ export default function RoomBoard({
       <div>
         <p className="text-sm text-slate-500">
           {isLeadershipView
-            ? "Click an occupied room card to open that patient’s chart."
+            ? "Open an occupied room card to view the chart, or use Change Status on the card."
             : "Students can view room assignments here."}
         </p>
       </div>
@@ -498,6 +510,7 @@ export default function RoomBoard({
           const primaryPatient = primaryRow?.patient || null;
           const hasRoomHistory = Boolean(primaryEncounter);
           const occupied = activeGroups.length > 0;
+          const canChangeStatus = isLeadershipView && occupied && primaryPatient && updateEncounterStatus;
 
           const reservedSpecialty = getReservedSpecialtyForRoom(room.number);
 
@@ -525,10 +538,13 @@ export default function RoomBoard({
             rows.push(group.primary, ...group.history);
             return rows;
           });
+          const visibleGrayRows = grayRows.filter(({ encounter }, index) =>
+            index < 3 || canCompletePresentation(encounter)
+          );
 
           return (
+            <div key={room.number} className="flex min-w-0 flex-col gap-2">
             <button
-              key={room.number}
               type="button"
               disabled={!occupied || !canOpenCharts}
               onClick={() => {
@@ -536,7 +552,7 @@ export default function RoomBoard({
                   openPatientChart(primaryPatient.id, primaryEncounter.id);
                 }
               }}
-              className={`min-h-[220px] rounded-2xl border p-3 text-left shadow transition ${hasRoomHistory
+              className={`min-h-[220px] w-full flex-1 rounded-2xl border p-3 text-left shadow transition ${hasRoomHistory
                 ? primaryEncounter.status === "done"
                   ? "border-slate-300 bg-slate-100 opacity-70"
                   : primaryEncounter.status === "in_visit"
@@ -621,13 +637,13 @@ export default function RoomBoard({
 
                   <div className="pt-1">
                     <span className={getStatusClasses(primaryEncounter.status)}>
-                      {getStatusLabel(primaryEncounter.status, primaryEncounter.soapStatus)}
+                      {getEncounterStatusLabel(primaryEncounter)}
                     </span>
                   </div>
 
                   {grayRows.length > 0 && (
                     <div className="space-y-1 pt-1">
-                      {grayRows.slice(0, 3).map(({ patient, encounter }) => (
+                      {visibleGrayRows.map(({ patient, encounter }) => (
                         <div
                           key={encounter.id}
                           className="rounded-lg border border-slate-300 bg-slate-200/70 px-2.5 py-2 text-xs text-slate-700"
@@ -639,6 +655,9 @@ export default function RoomBoard({
                         >
                           <div className="font-medium text-slate-800">
                             {getPatientBoardName(patient)}
+                            {encounter.presentationCompletedAt && canCompletePresentation(encounter) && (
+                              <span className="ml-2 text-indigo-800">Completed Presentation</span>
+                            )}
                           </div>
                           <div className="mt-0.5 text-[11px] text-slate-600">
                             {encounter.assignedStudent ? (
@@ -657,9 +676,9 @@ export default function RoomBoard({
                         </div>
                       ))}
 
-                      {grayRows.length > 3 && (
+                      {grayRows.length > visibleGrayRows.length && (
                         <div className="rounded-lg border border-slate-300 bg-slate-200/70 px-2.5 py-2 text-xs text-slate-600">
-                          +{grayRows.length - 3} more in this room
+                          +{grayRows.length - visibleGrayRows.length} more in this room
                         </div>
                       )}
                     </div>
@@ -673,6 +692,62 @@ export default function RoomBoard({
                 </div>
               )}
             </button>
+            {primaryRow && (
+              <PresentationButton
+                key={primaryEncounter.id}
+                encounter={primaryEncounter}
+                patientName={getPatientBoardName(primaryPatient)}
+                onComplete={onCompletePresentation}
+              />
+            )}
+            {onCompletePresentation && visibleGrayRows
+              .filter(({ encounter }) => canCompletePresentation(encounter) && !encounter.presentationCompletedAt)
+              .map(({ patient, encounter }) => (
+                <div key={encounter.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span>{getPatientBoardName(patient)}</span>
+                  <PresentationButton
+                    encounter={encounter}
+                    patientName={getPatientBoardName(patient)}
+                    onComplete={onCompletePresentation}
+                  />
+                </div>
+              ))}
+            {canChangeStatus && (
+              <select
+                data-help="room-status"
+                aria-label={`Change status for ${getPatientBoardName(primaryPatient)} in ${room.label}`}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700 disabled:opacity-60"
+                value=""
+                disabled={leadershipActionLocked || savingRoomStatus}
+                onChange={async (event) => {
+                  const status = event.target.value;
+                  if (!status) return;
+                  if (status !== "cancelled" && !window.confirm(
+                    `${STATUS_ACTIONS[status]} for ${getPatientBoardName(primaryPatient)} in ${room.label}?`
+                  )) return;
+
+                  setSavingRoomStatus(true);
+                  try {
+                    if (status === "cancelled") {
+                      await onMarkLwobs(primaryPatient.id, primaryEncounter.id);
+                    } else {
+                      await updateEncounterStatus(status, primaryEncounter);
+                    }
+                  } finally {
+                    setSavingRoomStatus(false);
+                  }
+                }}
+              >
+                <option value="">Change Status</option>
+                {Object.entries(STATUS_ACTIONS)
+                  .filter(([status]) => status !== primaryEncounter.status)
+                  .map(([status, label]) => <option key={status} value={status}>{label}</option>)}
+                {onMarkLwobs && !isGeneralVisitComplete(primaryEncounter) && (
+                  <option value="cancelled">Mark as left without being seen</option>
+                )}
+              </select>
+            )}
+            </div>
           );
         })}
       </div>

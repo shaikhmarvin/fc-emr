@@ -91,6 +91,25 @@ export function getStatusClasses(status) {
   }
 }
 
+export function isGeneralVisitComplete(encounter) {
+  return (
+    encounter?.status === "done" ||
+    encounter?.soapStatus === "signed" ||
+    Boolean(encounter?.visitCompletedAt || encounter?.visit_completed_at || encounter?.doneAt || encounter?.done_at)
+  );
+}
+
+export function canCompletePresentation(encounter) {
+  return (encounter?.status === "roomed" || encounter?.status === "in_visit") &&
+    !isGeneralVisitComplete(encounter) && !encounter.cancelledAt;
+}
+
+export function getEncounterStatusLabel(encounter) {
+  return encounter.presentationCompletedAt && canCompletePresentation(encounter)
+    ? "Completed Presentation"
+    : getStatusLabel(encounter.status, encounter.soapStatus);
+}
+
 export function getStatusLabel(status, soapStatus) {
   if (soapStatus === "signed") return "Closed";
 

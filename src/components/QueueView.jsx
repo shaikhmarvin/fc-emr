@@ -1,8 +1,9 @@
 import { ophthoReferral, matchesOphthoDay, existingOphthoVisit } from "../utils/ophthalmology.js";
 import BreastExamBadge from "./BreastExamBadge";
+import PresentationButton from "./PresentationButton";
 import { womensHealthQueuePreference } from "../utils/clinicEvents.js";
 import { useEffect, useState } from "react";
-import { formatDate, getStatusClasses, getStatusLabel } from "../utils";
+import { formatDate, getEncounterStatusLabel, getStatusClasses, getStatusLabel, isGeneralVisitComplete } from "../utils";
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey, isRefillOnlyEncounter as isRefillVisit, isSpecialtyOnlyEncounter as isSpecialtyVisit } from "../constants";
 export default function QueueView({
   queueMode = "general",
@@ -31,6 +32,7 @@ export default function QueueView({
   ROOM_OPTIONS,
   onAssignFromQueue,
   onMarkLwobs,
+  onCompletePresentation,
   onMarkMedicationsReady,
   onMarkPatientSentToPharmacy,
   onClearPharmacyStatus,
@@ -286,14 +288,6 @@ const canMarkSeenBySocialWork =
     if (getEncounterIntakeFlag(encounter, "dm")) score += 50;
 
     return score;
-  }
-
-  function isGeneralVisitComplete(encounter) {
-    return (
-      encounter?.status === "done" ||
-      encounter?.soapStatus === "signed" ||
-      Boolean(encounter?.visitCompletedAt || encounter?.visit_completed_at || encounter?.doneAt || encounter?.done_at)
-    );
   }
 
   function getQueueWaitLabel(encounter) {
@@ -1684,8 +1678,16 @@ const canMarkSeenBySocialWork =
                   <span
                     className={`rounded-full border px-2 py-0.5 text-xs ${getStatusClasses(encounter.status)}`}
                   >
-                    {getStatusLabel(encounter.status, encounter.soapStatus)}
+                    {getEncounterStatusLabel(encounter)}
                   </span>
+                </div>
+
+                <div className="self-start empty:hidden">
+                  <PresentationButton
+                    encounter={encounter}
+                    patientName={getFullQueuePatientName(patient)}
+                    onComplete={onCompletePresentation}
+                  />
                 </div>
 
                 {/* Chief complaint */}
@@ -2050,7 +2052,7 @@ const canMarkSeenBySocialWork =
                 className="cursor-pointer rounded-xl border bg-white p-3 shadow-sm transition hover:bg-slate-50"
               >
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-bold text-slate-950">
                       {getDailyCardNumber(patient, encounter)
                         ? `#${getDailyCardNumber(patient, encounter)} — `
@@ -2058,11 +2060,14 @@ const canMarkSeenBySocialWork =
                       {getFullQueuePatientName(patient)} ({patient.age})
                     </p>
 
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-xs ${getStatusClasses(encounter.status)}`}
-                    >
-                      {getStatusLabel(encounter.status, encounter.soapStatus)}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-xs ${getStatusClasses(encounter.status)}`}
+                      >
+                        {getEncounterStatusLabel(encounter)}
+                      </span>
+                      {lwobsButton(patient, encounter)}
+                    </div>
                   </div>
 
                   {clinicianPreferenceBadge(patient, encounter)}
@@ -2087,7 +2092,6 @@ const canMarkSeenBySocialWork =
                   <p className="text-xs font-medium text-slate-800">
                     Student: {encounter.assignedStudent || "—"} • Upper: {encounter.assignedUpperLevel || "—"}
                   </p>
-                  <div>{lwobsButton(patient, encounter)}</div>
 
                   <div className="flex flex-wrap gap-2">
                     {dualVisitBadge(encounter)}

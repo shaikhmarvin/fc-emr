@@ -3026,7 +3026,7 @@ function getSelectedRoomOptionClass() {
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-              Medical SOAP charting is turned off by leadership. Social Work and Physical Therapy notes remain available as separate encounters.
+              Medical SOAP charting is turned off. Social Work and Physical Therapy notes are available as separate encounters.
             </div>
           )}
 

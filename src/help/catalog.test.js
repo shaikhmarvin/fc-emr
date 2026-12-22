@@ -24,11 +24,15 @@ test('ranking, empty searches and topic filters', () => {
   assert.equal(searchHelp(guides, '').length, guides.length);
   assert.ok(searchHelp(guides, '', 'Labs').every(item => item.category === 'Labs'));
 });
+test('leadership can find direct Room Board status changes', () => {
+  assert.equal(searchHelp(guides, 'change patient status room board')[0].id, 'room-status');
+  assert.equal(searchHelp(guides, 'assigned patient LWOBS')[0].id, 'lwobs');
+});
 test('restricted roles cannot discover leadership actions', () => {
   for (const role of ['student', 'undergraduate', 'lab', 'pharmacy', 'social_work', 'physical_therapy']) {
     const access = helpAccess({ role, dashboard: role === 'undergraduate', programs: role === 'physical_therapy', specialty: role === 'physical_therapy' });
     const visible = availableHelpGuides(HELP_GUIDES, access);
-    for (const id of ['cancel-visit', 'lwobs', 'users', 'survey-control', 'pap', 'merge']) assert.ok(!visible.some(item => item.id === id), `${role}: ${id}`);
+    for (const id of ['cancel-visit', 'lwobs', 'users', 'survey-control', 'pap', 'merge', 'room-status']) assert.ok(!visible.some(item => item.id === id), `${role}: ${id}`);
     assert.ok(!access.views.includes('users') && !access.views.includes('research'));
   }
 });
@@ -38,6 +42,21 @@ test('capabilities independently control research, specialty, and lab navigation
   assert.ok(pt.views.includes('programs') && !pt.views.includes('dashboard'));
   const lab = helpAccess({ role: 'lab' });
   assert.ok(lab.views.includes('lab-import') && lab.views.includes('lab-queue') && !lab.views.includes('chart'));
+});
+
+test('Medical SOAP toggle help requires admin access', () => {
+  assert.ok(!guides.some(item => item.id === 'soap-toggle'));
+  const admin = helpAccess({ role: 'leadership', leadership: true, admin: true });
+  assert.ok(availableHelpGuides(HELP_GUIDES, admin).some(item => item.id === 'soap-toggle'));
+});
+
+test('presentation completion help is available to attendings and residents', () => {
+  assert.ok(!guides.some(item => item.id === 'complete-presentation'));
+  for (const role of ['attending', 'resident']) {
+    const clinician = helpAccess({ role });
+    const visible = availableHelpGuides(HELP_GUIDES, clinician);
+    assert.ok(searchHelp(visible, 'patient presented').some(item => item.id === 'complete-presentation'));
+  }
 });
 
 test('program-specific guides follow assigned specialties', () => {

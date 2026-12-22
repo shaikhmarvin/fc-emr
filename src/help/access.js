@@ -1,5 +1,5 @@
 // Search shortcuts follow the app's existing navigation capabilities.
-export function helpAccess({ role, leadership, dashboard, refill, programs, specialty, research, specialties = [] }) {
+export function helpAccess({ role, admin, leadership, dashboard, refill, programs, specialty, research, specialties = [] }) {
   const exclusive = ['lab', 'pharmacy', 'social_work', 'physical_therapy'].includes(role);
   const views = [
     dashboard && !exclusive && 'dashboard',
@@ -17,5 +17,5 @@ export function helpAccess({ role, leadership, dashboard, refill, programs, spec
     leadership && 'pap', leadership && 'summary', leadership && 'users',
     role !== 'lab' && 'chart',
   ].filter(Boolean);
-  return { role, views, leadership, specialties };
+  return { role, views, admin, leadership, specialties };
 }

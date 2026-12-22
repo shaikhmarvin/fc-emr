@@ -87,8 +87,7 @@ export default function AppHeader({
           </span>
         </div>
 
-        {userRole === "leadership" && (
-          <>
+        {isAdmin && (
           <button
             type="button"
             data-help="medical-soap" onClick={onToggleMedicalSoap}
@@ -97,6 +96,9 @@ export default function AppHeader({
           >
             Medical SOAP: {medicalSoapEnabled ? "On" : "Off"}
           </button>
+        )}
+        {userRole === "leadership" && (
+          <>
           <button
             data-help="display-board"
             onClick={() => {

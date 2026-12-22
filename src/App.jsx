@@ -161,6 +161,7 @@ import {
   getStudentBoardName,
   formatWaitTime,
   isPapRestricted,
+  isGeneralVisitComplete,
   getStatusClasses,
   calculateBmi,
   normalizeBp,
@@ -5109,22 +5110,21 @@ export default function App() {
     if (userRole !== "leadership") return;
     const patient = patients.find((entry) => entry.id === patientId);
     const encounter = patient?.encounters.find((entry) => entry.id === encounterId);
-    if (!encounter || encounter.status === "cancelled") return;
+    if (!encounter || encounter.status === "cancelled" || isGeneralVisitComplete(encounter)) return;
 
     const confirmed = window.confirm(
-      `Mark ${getPatientBoardName(patient)} as left without being seen for the ${encounter.clinicDate} visit? This will cancel only this visit and remove it from the queue. The patient chart and all previous visits will be retained.`
+      `Mark ${getPatientBoardName(patient)} as left without being seen for the ${encounter.clinicDate} visit? This will cancel only this visit and remove it from the active queue and Room Board. The patient chart and all previous visits will be retained.`
     );
     if (!confirmed) return;
 
     try {
       const cancelledAt = new Date().toISOString();
-      await updateEncounterInSupabase(encounterId, { status: "cancelled", cancelledAt });
-      setPatients((prev) => prev.map((entry) => entry.id === patientId
-        ? { ...entry, encounters: entry.encounters.map((visit) => visit.id === encounterId
-          ? { ...visit, status: "cancelled", cancelledAt } : visit) }
-        : entry));
+      await applyEncounterTransition(encounterId, { status: "cancelled", cancelledAt }, {
+        expectedWorkflowVersion: encounter.workflowVersion ?? 0,
+      });
     } catch (error) {
       console.error("Failed to mark patient LWOBS:", error);
+      if (error.code === "WORKFLOW_CONFLICT") await refreshClinicData();
       alert(`Failed to mark patient LWOBS: ${error.message}`);
     }
   }
@@ -5524,7 +5524,7 @@ export default function App() {
   }, [session]);
 
   async function toggleMedicalSoap() {
-    if (!isLeadershipView || chartingSettingsBusy) return;
+    if (!isAdmin || chartingSettingsBusy) return;
     const nextEnabled = !medicalSoapEnabled;
     try {
       setChartingSettingsBusy(true);
@@ -6465,7 +6465,9 @@ export default function App() {
       );
     } else if (userRole === "attending") {
       rows = activeRows.filter(
-        ({ encounter }) => encounter.soapStatus === "awaiting_attending"
+        ({ encounter }) => encounter.soapStatus === "awaiting_attending" ||
+          (!isPharmacyQueueView && isGeneralClinicEncounter(encounter) &&
+            ["roomed", "in_visit"].includes(encounter.status))
       );
     } else {
       // leadership/general queue should only show general encounters
@@ -8409,15 +8411,15 @@ export default function App() {
     }
   }
 
-  async function applyEncounterTransition(encounterId, updates) {
-    await updateEncounterInSupabase(encounterId, updates);
+  async function applyEncounterTransition(encounterId, updates, conditions) {
+    const saved = await updateEncounterInSupabase(encounterId, updates, conditions);
 
     setPatients((prev) =>
       prev.map((patient) => ({
         ...patient,
         encounters: patient.encounters.map((encounter) =>
           encounter.id === encounterId
-            ? { ...encounter, ...updates }
+            ? { ...encounter, ...updates, workflowVersion: saved.workflow_version ?? encounter.workflowVersion }
             : encounter
         ),
       }))
@@ -8430,6 +8432,26 @@ export default function App() {
     } catch (error) {
       console.error("Failed to notify room board display:", error);
     }
+  }
+
+  const canMarkPresentation = userRole === "attending" || userRole === "resident";
+
+  async function markPresentationComplete(encounterId) {
+    if (!canMarkPresentation) return;
+    const { data, error } = await supabase.rpc("complete_patient_presentation", {
+      target_encounter_id: encounterId,
+    });
+    if (error) {
+      showToast({ title: "Presentation status could not be saved", message: error.message, type: "error" });
+      return;
+    }
+
+    setPatients(previous => previous.map(patient => ({
+      ...patient,
+      encounters: patient.encounters.map(encounter => encounter.id === encounterId
+        ? { ...encounter, presentationCompletedAt: data }
+        : encounter),
+    })));
   }
 
   async function markMedicationsReady(encounterId) {
@@ -9037,10 +9059,11 @@ async function markSeenBySocialWork(encounterId) {
     }
   }
 
-  async function updateEncounterStatus(status) {
+  async function updateEncounterStatus(status, boardEncounter) {
     if (!canManageRooms) return;
     if (leadershipActionLocked) return;
-    if (!selectedEncounter) return;
+    const encounter = boardEncounter || selectedEncounter;
+    if (!encounter) return;
 
     lockLeadershipActions();
 
@@ -9057,14 +9080,22 @@ async function markSeenBySocialWork(encounterId) {
           skipUpperLevelBy: null,
           skipUpperLevelAt: null,
         }
-        : { status };
+        : status === "done"
+          ? {
+            status,
+            visitCompletedAt: encounter.visitCompletedAt || new Date().toISOString(),
+          }
+          : { status };
 
     try {
-      await applyEncounterTransition(selectedEncounter.id, updates);
+      await applyEncounterTransition(encounter.id, updates, boardEncounter && {
+        expectedWorkflowVersion: encounter.workflowVersion ?? 0,
+      });
     } catch (error) {
       console.error("Failed to update encounter status:", error);
+      if (error.code === "WORKFLOW_CONFLICT") await refreshClinicData();
       showToast({
-        title: "Failed to update status",
+        title: status === "done" ? "Failed to complete visit" : "Failed to update status",
         message: error.message,
         type: "error",
         duration: 5000,
@@ -9072,27 +9103,8 @@ async function markSeenBySocialWork(encounterId) {
     }
   }
   async function clearEncounterRoom() {
-    if (!canManageRooms) return;
-    if (leadershipActionLocked) return;
-    if (!selectedPatient || !selectedEncounter) return;
-
-    lockLeadershipActions();
-
-    try {
-      await applyEncounterTransition(selectedEncounter.id, {
-        status: "done",
-        visitCompletedAt:
-          selectedEncounter.visitCompletedAt || new Date().toISOString(),
-      });
-    } catch (error) {
-      console.error("Failed to complete visit / free room:", error);
-      showToast({
-        title: "Failed to complete visit",
-        message: error.message,
-        type: "error",
-        duration: 5000,
-      });
-    }
+    if (!selectedPatient) return;
+    await updateEncounterStatus("done");
   }
 
   function updatePatientField(field, value) {
@@ -11582,7 +11594,7 @@ async function markSeenBySocialWork(encounterId) {
         {userRole && helpMounted && <Suspense fallback={helpOpen ? <div role="status" className="fixed right-4 top-24 z-[90] rounded-xl border bg-white p-4 shadow-lg">Loading Search &amp; Help… <button type="button" onClick={() => setHelpOpen(false)} className="ml-2 text-blue-700">Close</button></div> : null}>
           <SearchHelp open={helpOpen} onClose={() => setHelpOpen(false)}
             hasPatient={Boolean(selectedPatient)}
-            access={helpAccess({ role: userRole, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess })}
+            access={helpAccess({ role: userRole, admin: isAdmin, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess })}
             onNavigate={view => {
               const access = helpAccess({ role: userRole, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess });
               if (!access.views.includes(view)) return;
@@ -11935,6 +11947,7 @@ async function markSeenBySocialWork(encounterId) {
               ROOM_OPTIONS={roomDropdownOptions}
               onAssignFromQueue={assignEncounterFromQueue}
               onMarkLwobs={markQueuePatientLwobs}
+              onCompletePresentation={activeView === "queue" && canMarkPresentation ? markPresentationComplete : undefined}
               onMarkMedicationsReady={markMedicationsReady}
               onMarkPatientSentToPharmacy={markPatientSentToPharmacy}
               onClearPharmacyStatus={clearPharmacyStatus}
@@ -12007,6 +12020,10 @@ async function markSeenBySocialWork(encounterId) {
               selectedEncounter={selectedEncounter}
               openPatientChart={openPatientChart}
               isLeadershipView={canManageRooms}
+              onCompletePresentation={canMarkPresentation ? markPresentationComplete : undefined}
+              updateEncounterStatus={updateEncounterStatus}
+              onMarkLwobs={markQueuePatientLwobs}
+              leadershipActionLocked={leadershipActionLocked}
               SPECIALTY_ROOM_RULES={specialtyRoomRulesForBoard}
               todayStaffRoster={todayStaffRoster}
               onTodayStaffRosterChange={setTodayStaffRoster}

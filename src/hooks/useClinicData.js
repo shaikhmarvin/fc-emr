@@ -54,6 +54,7 @@ function buildPatientMap(patientsData, encountersData, medicationsData, allergie
       labUnableAt: encounter.lab_unable_at || null,
       labNote: encounter.lab_note || "",
       visitCompletedAt: encounter.visit_completed_at || null,
+      presentationCompletedAt: encounter.presentation_completed_at || null,
       newReturning: intake.newReturning ?? "Returning",
       dailyNumber:
         intake.dailyNumber ??
