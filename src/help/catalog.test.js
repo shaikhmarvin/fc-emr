@@ -50,12 +50,24 @@ test('Medical SOAP toggle help requires admin access', () => {
   assert.ok(availableHelpGuides(HELP_GUIDES, admin).some(item => item.id === 'soap-toggle'));
 });
 
+test('sticky notes and suggestions guides match feature roles', () => {
+  for (const role of ['leadership', 'undergraduate', 'student', 'attending', 'resident', 'former_leadership']) {
+    const allowed = role === 'leadership' || role === 'undergraduate';
+    const visible = availableHelpGuides(HELP_GUIDES, helpAccess({ role }));
+    for (const id of ['sticky-notes', 'suggestions']) {
+      assert.equal(visible.some(item => item.id === id), allowed, `${role}: ${id}`);
+    }
+  }
+});
+
 test('presentation completion help is available to attendings and residents', () => {
   assert.ok(!guides.some(item => item.id === 'complete-presentation'));
   for (const role of ['attending', 'resident']) {
     const clinician = helpAccess({ role });
     const visible = availableHelpGuides(HELP_GUIDES, clinician);
     assert.ok(searchHelp(visible, 'patient presented').some(item => item.id === 'complete-presentation'));
+    assert.ok(searchHelp(visible, 'general queue soap off').some(item => item.id === 'queue'));
+    assert.ok(searchHelp(visible, 'vacuum display board').some(item => item.id === 'complete-presentation'));
   }
 });
 

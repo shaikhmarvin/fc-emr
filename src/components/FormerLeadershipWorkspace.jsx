@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import AppSuggestions from "./AppSuggestions";
 import ResearchView from "./ResearchView";
 
 const PAGE_SIZE = 25;
@@ -130,9 +129,8 @@ function RecordsList({ dataset, search, patient, onOpen, onBrowsePatient }) {
   );
 }
 
-export default function FormerLeadershipWorkspace({ user, onSignOut, patients, programEntries, womensHealthEventDate }) {
+export default function FormerLeadershipWorkspace({ onSignOut, patients, programEntries, womensHealthEventDate }) {
   const [workspace, setWorkspace] = useState("records");
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [dataset, setDataset] = useState(DATASETS[0]);
   const [record, setRecord] = useState(null);
   const [patient, setPatient] = useState(null);
@@ -151,7 +149,6 @@ export default function FormerLeadershipWorkspace({ user, onSignOut, patients, p
             <p className="text-sm text-slate-600">Read-only access to clinic records</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass} onClick={() => setSuggestionsOpen(true)}>App Suggestions</button>
             <button type="button" className={buttonClass} onClick={onSignOut}>Sign Out</button>
           </div>
         </div>
@@ -195,7 +192,6 @@ export default function FormerLeadershipWorkspace({ user, onSignOut, patients, p
             onBrowsePatient={row => { setPatient(row); setDataset(DATASETS[1]); }} />
         </div>
       </main>
-      {suggestionsOpen && <AppSuggestions authorId={user.id} onClose={() => setSuggestionsOpen(false)} />}
     </div>
   );
 }

@@ -125,13 +125,13 @@ export default function AppHeader({
             className="ml-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{newSuggestionCount}</span>}
         </button>}
 
-        <button
+        {onOpenStickyNotes && <button
           type="button"
-          data-help="sticky-notes" onClick={() => onOpenStickyNotes?.()}
+          data-help="sticky-notes" onClick={() => onOpenStickyNotes()}
           className="rounded-lg bg-yellow-400 px-3 py-2 text-xs font-semibold text-slate-900 hover:bg-yellow-300"
         >
           Sticky Notes
-        </button>
+        </button>}
 
         <button
           onClick={() => {

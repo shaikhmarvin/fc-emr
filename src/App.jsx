@@ -31,7 +31,7 @@ import { clinicEventForDate, womensHealthChiefComplaint } from "./utils/clinicEv
 import { isolateGeneralVisitUpdates } from "./utils/encounterProgress.js";
 import { specialtyCheckIns } from "./utils/specialtyCheckInNotifications.js";
 import { specialtyProgram, specialtyReportingGroup, matchesSpecialtyFilter } from "./utils/specialtyTracker.js";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { createPatientInSupabase, updatePatientInSupabase, mergePatientsByMrnInSupabase, mergePatientsInSupabase } from "./api/patients";
 import {
@@ -1417,6 +1417,7 @@ export default function App() {
   const canPrescribeMeds = canPrescribe(userRole);
   const canChartInEncounter = canChart(userRole);
   const isLeadership = userRole === "leadership";
+  const canUseClinicNotesAndSuggestions = isLeadership || userRole === "undergraduate";
   const [authMode, setAuthMode] = useState("login");
   const [showPatientInfoEditModal, setShowPatientInfoEditModal] = useState(false);
   const [pendingPatientMerge, setPendingPatientMerge] = useState(null);
@@ -1632,8 +1633,9 @@ export default function App() {
   const [pharmacyToast, setPharmacyToast] = useState(null);
   const [lastPharmacyToastKey, setLastPharmacyToastKey] = useState("");
 
-  useEffect(() => {
-    if (!userRole) return;
+  const signedInUserId = session?.user?.id;
+  useLayoutEffect(() => {
+    if (!signedInUserId || !userRole) return;
 
     if (userRole === "former_leadership") {
       setActiveView("research");
@@ -1650,7 +1652,7 @@ export default function App() {
       return;
     }
 
-    if (userRole === "social_work") {
+    if (userRole === "social_work" || userRole === "attending") {
       setActiveView("queue");
       return;
     }
@@ -1665,18 +1667,13 @@ export default function App() {
       return;
     }
 
-    if (
-      userRole === "student" ||
-      userRole === "upper_level" ||
-    userRole === "resident" ||
-      userRole === "attending"
-    ) {
+    if (["student", "upper_level", "resident"].includes(userRole)) {
       setActiveView("queue");
       return;
     }
 
     // Leadership should keep whatever page was saved in localStorage.
-  }, [userRole]);
+  }, [signedInUserId, userRole]);
 
   useEffect(() => {
     if (!activeView) return;
@@ -2426,7 +2423,7 @@ export default function App() {
       setActiveView(destination.view);
       return;
     }
-    if (userRole === "social_work") {
+    if (userRole === "social_work" || userRole === "attending") {
       setActiveView("queue");
       return;
     }
@@ -6386,6 +6383,8 @@ export default function App() {
 
   const waitingEncounterRows = useMemo(() => {
     const effectiveQueueDate = queueClinicDate || formatClinicDate();
+    const showAllGeneralVisits = !medicalSoapEnabled && !isPharmacyQueueView &&
+      (userRole === "attending" || userRole === "resident");
 
     const activeRows = allEncounterRows.filter(({ encounter }) => {
       const isSelectedQueueDate =
@@ -6396,6 +6395,7 @@ export default function App() {
 
       if (!isSelectedQueueDate) return false;
       if (encounter.status === "cancelled") return false;
+      if (showAllGeneralVisits) return isGeneralClinicEncounter(encounter);
 
       // Keep specialty-only/refill-only workflow rows out of the normal General Queue.
       // They still appear in Pharmacy Queue and the dedicated specialty/social-work views.
@@ -6436,6 +6436,8 @@ export default function App() {
     ).trim();
 
     let rows = activeRows;
+
+    if (showAllGeneralVisits) return [...rows].sort(sortRowsByDailyNumberThenTime);
 
     if (userRole === "student") {
       if (canRefillAccess) {
@@ -6517,6 +6519,7 @@ export default function App() {
     canUseWholeClinicQueueTools,
     canRefillAccess,
     isPharmacyQueueView,
+    medicalSoapEnabled,
   ]);
 
   const labEncounterRows = useMemo(() => {
@@ -7951,6 +7954,7 @@ export default function App() {
   }
 
   function openStickyNotes(patientId = "") {
+    if (!canUseClinicNotesAndSuggestions) return;
     setStickyNotesInitialPatientId(patientId || "");
     setShowStickyNotesModal(true);
   }
@@ -11493,7 +11497,7 @@ async function markSeenBySocialWork(encounterId) {
 
 
   if (userRole === "former_leadership") {
-    return <FormerLeadershipWorkspace key={session.user.id} user={session.user}
+    return <FormerLeadershipWorkspace key={session.user.id}
       onSignOut={handleSignOut} patients={patients} programEntries={programEntries}
       womensHealthEventDate={womensHealthSettings.eventDate} />;
   }
@@ -11580,9 +11584,9 @@ async function markSeenBySocialWork(encounterId) {
           handleResetSession={handleResetSession}
           sidebarOpen={sidebarOpen}
           setSidebarOpen={setSidebarOpen}
-          onOpenHelp={() => { setHelpMounted(true); setHelpOpen(true); }}
-          onOpenStickyNotes={openStickyNotes}
-          onOpenSuggestions={authReady && userRole ? () => setSuggestionsOpen(true) : undefined}
+          onOpenHelp={isLeadership ? () => { setHelpMounted(true); setHelpOpen(true); } : undefined}
+          onOpenStickyNotes={canUseClinicNotesAndSuggestions ? openStickyNotes : undefined}
+          onOpenSuggestions={authReady && canUseClinicNotesAndSuggestions ? () => setSuggestionsOpen(true) : undefined}
           isAdmin={isAdmin}
           newSuggestionCount={newSuggestionCount}
           medicalSoapEnabled={medicalSoapEnabled}
@@ -11591,7 +11595,7 @@ async function markSeenBySocialWork(encounterId) {
           onManageSignature={() => openSignatureManager()}
         />
 
-        {userRole && helpMounted && <Suspense fallback={helpOpen ? <div role="status" className="fixed right-4 top-24 z-[90] rounded-xl border bg-white p-4 shadow-lg">Loading Search &amp; Help… <button type="button" onClick={() => setHelpOpen(false)} className="ml-2 text-blue-700">Close</button></div> : null}>
+        {isLeadership && helpMounted && <Suspense fallback={helpOpen ? <div role="status" className="fixed right-4 top-24 z-[90] rounded-xl border bg-white p-4 shadow-lg">Loading Search &amp; Help… <button type="button" onClick={() => setHelpOpen(false)} className="ml-2 text-blue-700">Close</button></div> : null}>
           <SearchHelp open={helpOpen} onClose={() => setHelpOpen(false)}
             hasPatient={Boolean(selectedPatient)}
             access={helpAccess({ role: userRole, admin: isAdmin, leadership: isLeadershipView, dashboard: canAccessDashboard, refill: canRefillAccess, programs: canAccessPrograms, specialty: canAccessSpecialtyQueue, research: canAccessResearch, specialties: currentSpecialtyAccess })}
@@ -11604,7 +11608,7 @@ async function markSeenBySocialWork(encounterId) {
             }} />
         </Suspense>}
 
-        {userRole && suggestionsOpen && (
+        {canUseClinicNotesAndSuggestions && suggestionsOpen && (
           <AppSuggestions key={session.user.id} authorId={session.user.id} isAdmin={isAdmin} newSuggestionCount={newSuggestionCount}
             onClose={() => setSuggestionsOpen(false)} />
         )}
@@ -12181,7 +12185,7 @@ async function markSeenBySocialWork(encounterId) {
               refillRequests={refillRequests}
               profileNameMap={profileNameMap}
               setSkipUpperLevelApproval={setSkipUpperLevelApproval}
-              onOpenStickyNotes={openStickyNotes}
+              onOpenStickyNotes={canUseClinicNotesAndSuggestions ? openStickyNotes : undefined}
               userRole={userRole}
               medicalSoapEnabled={medicalSoapEnabled}
               canCreatePhysicalTherapyNote={
@@ -12323,7 +12327,7 @@ async function markSeenBySocialWork(encounterId) {
       />
 
       <StickyNotesModal
-        show={showStickyNotesModal}
+        show={canUseClinicNotesAndSuggestions && showStickyNotesModal}
         onClose={() => setShowStickyNotesModal(false)}
         currentUserId={session?.user?.id || null}
         patients={patients}

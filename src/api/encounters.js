@@ -161,7 +161,7 @@ export async function fetchClinicFlowEncounters() {
       undergrad_completed_at, leadership_intake_completed_at, ready_at,
       roomed_at, assigned_at, student_assigned_at,
       upper_level_assigned_at, done_at, cancelled_at,
-      pharmacy_picked_up_at, visit_completed_at,
+      pharmacy_picked_up_at, visit_completed_at, presentation_completed_at, soap_status,
       assigned_student, assigned_upper_level, room, notes,
       chief_complaint, intake_data, leadership_intake_complete,
       pharmacy_status, pharmacy_ready_at, pharmacy_ready_by,

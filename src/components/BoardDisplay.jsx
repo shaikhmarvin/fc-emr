@@ -1,6 +1,6 @@
 import BreastExamBadge from "./BreastExamBadge";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { formatDate, getStatusLabel } from "../utils";
+import { canCompletePresentation, formatDate, getStatusLabel } from "../utils";
 import { getClinicAlert } from "../utils/clinicAlerts";
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey } from "../constants";
 
@@ -65,6 +65,27 @@ function getRoomRows(allEncounterRows, roomNumber) {
     .filter(({ encounter }) => String(encounter?.roomNumber || "") === String(roomNumber))
     .filter(({ encounter }) => isVisibleOnBoard(encounter))
     .sort((a, b) => getEncounterTime(b.encounter) - getEncounterTime(a.encounter));
+}
+
+function RoomCleaningNotice() {
+  return (
+    <div className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-200 px-2 py-1 text-xs font-bold leading-tight text-amber-950">
+      <span aria-hidden="true" className="block w-10 shrink-0">
+        <svg
+          viewBox="0 0 24 24"
+          className="h-5 w-5 motion-safe:animate-[room-vacuum_1.5s_ease-in-out_infinite_alternate]"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="m20 3-4 4-4 10M10 17h6l2 4H3l2-4h5Z" />
+        </svg>
+      </span>
+      <span>Finishing patient visit. Room needs cleaning afterward.</span>
+    </div>
+  );
 }
 
 function getAreaBadgeClasses(area) {
@@ -477,6 +498,9 @@ export default function BoardDisplay({
               const primaryPatient = primaryRow?.patient || null;
               const occupied = Boolean(primaryEncounter);
               const grayRows = rows.slice(1);
+              const showCleaningNotice = rows.some(({ encounter }) =>
+                encounter.presentationCompletedAt && canCompletePresentation(encounter)
+              );
 
               return (
                 <div
@@ -589,6 +613,8 @@ export default function BoardDisplay({
                           primaryEncounter.soapStatus
                         )}
                       </span>
+
+                      {showCleaningNotice && <RoomCleaningNotice />}
 
                       {grayRows.length > 0 && (
                         <div className="mt-auto space-y-1 pt-1">

@@ -38,3 +38,8 @@
 .womens-theme-swatch-rose {
   background: linear-gradient(105deg, #fce7f0 0 52%, #8d325f 52% 76%, #76536b 76%);
 }
+
+@keyframes room-vacuum {
+  from { transform: translateX(0); }
+  to { transform: translateX(1.25rem); }
+}
