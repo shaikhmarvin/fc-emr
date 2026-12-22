@@ -2,43 +2,11 @@ import BreastExamBadge from "./BreastExamBadge";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { canCompletePresentation, formatDate, getStatusLabel } from "../utils";
 import { getClinicAlert } from "../utils/clinicAlerts";
+import { getDisplayBoardLayout } from "../utils/displayBoardLayout.js";
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey } from "../constants";
 
 const WIFI_NAME = "Volunteers"; // CHANGE THIS
 const WIFI_PASSWORD = "StarToast76"; // CHANGE THIS
-
-const MIN_AUTO_FIT_SCALE = 0.68;
-const MIN_CARD_WIDTH = 240;
-const MIN_CARD_HEIGHT = 145;
-const TARGET_CARD_ASPECT_RATIO = 1.45;
-
-function getResponsiveColumnCount(width, height, itemCount) {
-  if (!width || !height || !itemCount) return 1;
-
-  let best = null;
-
-  for (let columns = 1; columns <= itemCount; columns += 1) {
-    const rows = Math.ceil(itemCount / columns);
-    const cardWidth = (width - (columns - 1) * 12) / columns;
-    const cardHeight = (height - (rows - 1) * 12) / rows;
-
-    if (cardWidth < MIN_CARD_WIDTH || cardHeight < MIN_CARD_HEIGHT) continue;
-
-    const aspectRatio = cardWidth / cardHeight;
-    const emptySlots = rows * columns - itemCount;
-    const score =
-      Math.abs(Math.log(aspectRatio / TARGET_CARD_ASPECT_RATIO)) +
-      (emptySlots / itemCount) * 0.08;
-
-    if (!best || score < best.score) {
-      best = { columns, score };
-    }
-  }
-
-  if (best) return best.columns;
-
-  return Math.max(1, Math.min(itemCount, Math.floor(width / MIN_CARD_WIDTH)));
-}
 
 function isVisibleOnBoard(encounter) {
   if (!encounter) return false;
@@ -69,21 +37,21 @@ function getRoomRows(allEncounterRows, roomNumber) {
 
 function RoomCleaningNotice() {
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-lg bg-amber-200 px-2 py-1 text-xs font-bold leading-tight text-amber-950">
-      <span aria-hidden="true" className="block w-10 shrink-0">
-        <svg
-          viewBox="0 0 24 24"
-          className="h-5 w-5 motion-safe:animate-[room-vacuum_1.5s_ease-in-out_infinite_alternate]"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="m20 3-4 4-4 10M10 17h6l2 4H3l2-4h5Z" />
-        </svg>
-      </span>
-      <span>Finishing patient visit. Room needs cleaning afterward.</span>
+    <div className="mt-2 shrink-0 rounded-lg bg-amber-200 px-2 pt-1 text-xs font-bold leading-tight text-amber-950">
+      <p>Finishing patient visit. Room needs cleaning afterward.</p>
+      <div aria-hidden="true" className="relative h-9 overflow-hidden border-b-2 border-amber-400">
+        <div className="absolute inset-x-0 bottom-0 h-full">
+          <span className="room-cleaning-poop absolute bottom-0 left-[70%] text-lg leading-none">💩</span>
+          <svg className="room-cleaning-vacuum absolute bottom-0 h-8 w-8" viewBox="0 0 32 32" fill="none">
+            <path d="M7 2h6l1 4-4 1 5 10" stroke="#1e293b" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M10 9c-1-2 2-4 4-2l7 13-7 4-5-11c-1-2-1-3 1-4Z" fill="#dc2626" stroke="#7f1d1d" />
+            <path d="m12 10 5 10" stroke="#fca5a5" strokeWidth="2" strokeLinecap="round" />
+            <path d="M16 21h6l6 4v4H11v-4l5-4Z" fill="#b91c1c" stroke="#7f1d1d" />
+            <path d="M12 28h16" stroke="#1e293b" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="15" cy="28" r="3" fill="#334155" />
+          </svg>
+        </div>
+      </div>
     </div>
   );
 }
@@ -135,51 +103,12 @@ export default function BoardDisplay({
   const [now, setNow] = useState(new Date());
   const viewportRef = useRef(null);
   const contentRef = useRef(null);
-  const gridRef = useRef(null);
-  const fitFrameRef = useRef(null);
-  const [autoFitScale, setAutoFitScale] = useState(1);
-  const [gridColumns, setGridColumns] = useState(1);
-
-  const [boardZoom, setBoardZoom] = useState(() => {
-    const savedZoom = Number(window.localStorage.getItem("board-display-zoom"));
-    return Number.isFinite(savedZoom) && savedZoom >= 75 && savedZoom <= 125
-      ? savedZoom
-      : 100;
-  });
-
-  const baselineBrowserZoomRef = useRef(window.devicePixelRatio || 1);
-  const [browserZoomCompensation, setBrowserZoomCompensation] = useState(1);
+  const [layout, setLayout] = useState({ columns: 5, width: 1440, scale: 1, left: 0 });
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setNow(new Date());
-    }, 60000);
-
+    const interval = setInterval(() => setNow(new Date()), 60000);
     return () => clearInterval(interval);
   }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem("board-display-zoom", String(boardZoom));
-  }, [boardZoom]);
-
-  useEffect(() => {
-    const updateBrowserZoomCompensation = () => {
-      const currentBrowserZoom = window.devicePixelRatio || 1;
-      const baselineBrowserZoom = baselineBrowserZoomRef.current || 1;
-      setBrowserZoomCompensation(baselineBrowserZoom / currentBrowserZoom);
-    };
-
-    updateBrowserZoomCompensation();
-
-    window.addEventListener("resize", updateBrowserZoomCompensation);
-
-    return () => {
-      window.removeEventListener("resize", updateBrowserZoomCompensation);
-    };
-  }, []);
-
-  const manualBoardScale = (boardZoom / 100) * browserZoomCompensation;
-  const boardScale = manualBoardScale * autoFitScale;
 
   const roster = useMemo(
     () =>
@@ -204,97 +133,44 @@ export default function BoardDisplay({
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const content = contentRef.current;
-    if (!viewport || !content) return undefined;
+    if (!viewport || !content) return;
 
-    const updateFit = () => {
-      if (fitFrameRef.current) {
-        window.cancelAnimationFrame(fitFrameRef.current);
-      }
+    function updateLayout() {
+      const { clientWidth, clientHeight } = viewport;
+      if (!clientWidth || !clientHeight) return;
 
-      fitFrameRef.current = window.requestAnimationFrame(() => {
-        const viewportWidth = viewport.clientWidth;
-        const viewportHeight = viewport.clientHeight;
-        if (!viewportWidth || !viewportHeight) return;
+      // Measure the board at its natural size. Scaling the outer viewport never
+      // changes this measurement, so zoom and monitor changes cannot compound.
+      const next = getDisplayBoardLayout(clientWidth, clientHeight, ROOM_OPTIONS.length, content.scrollHeight);
+      setLayout(current => (
+        current.columns === next.columns && current.width === next.width &&
+        current.scale === next.scale && current.left === next.left
+          ? current : next
+      ));
+    }
 
-        const scaledContentWidth = content.scrollWidth * manualBoardScale;
-        const scaledContentHeight = content.scrollHeight * manualBoardScale;
-        if (!scaledContentWidth || !scaledContentHeight) return;
-
-        const nextScale = Math.max(
-          MIN_AUTO_FIT_SCALE,
-          Math.min(
-            1,
-            viewportWidth / scaledContentWidth,
-            viewportHeight / scaledContentHeight
-          )
-        );
-
-        setAutoFitScale((currentScale) =>
-          Math.abs(currentScale - nextScale) > 0.01 ? nextScale : currentScale
-        );
-      });
-    };
-
-    updateFit();
-
-    const resizeObserver = new ResizeObserver(updateFit);
-    resizeObserver.observe(viewport);
-    resizeObserver.observe(content);
-    window.addEventListener("resize", updateFit);
-
-    return () => {
-      if (fitFrameRef.current) {
-        window.cancelAnimationFrame(fitFrameRef.current);
-      }
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", updateFit);
-    };
-  }, [
-    ROOM_OPTIONS,
-    allEncounterRows,
-    boardMessage,
-    manualBoardScale,
-    roster.attendings,
-    roster.residents,
-    roster.upperLevels,
-    tonightReservedRooms,
-  ]);
-
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return undefined;
-
-    const updateColumns = () => {
-      const nextColumns = getResponsiveColumnCount(
-        grid.clientWidth,
-        grid.clientHeight,
-        ROOM_OPTIONS.length
-      );
-      setGridColumns((current) => (current === nextColumns ? current : nextColumns));
-    };
-
-    updateColumns();
-    const resizeObserver = new ResizeObserver(updateColumns);
-    resizeObserver.observe(grid);
-
-    return () => resizeObserver.disconnect();
-  }, [ROOM_OPTIONS.length]);
+    const observer = new ResizeObserver(updateLayout);
+    observer.observe(viewport);
+    observer.observe(content);
+    updateLayout();
+    return () => observer.disconnect();
+  }, [ROOM_OPTIONS.length, layout.width, layout.columns]);
 
   return (
     <div
       ref={viewportRef}
-      className="h-screen overflow-hidden bg-slate-900"
+      className="relative h-dvh overflow-hidden bg-slate-900"
       data-womens-health-theme={womensHealthThemeActive ? "rose" : undefined}
       data-womens-health-board={womensHealthThemeActive ? "true" : undefined}
     >
       <div
         ref={contentRef}
-        className="flex h-full flex-col p-2 text-white xl:p-3"
+        className="absolute top-0 flex flex-col p-3 text-white"
         style={{
-          transform: `scale(${boardScale})`,
+          transform: `scale(${layout.scale})`,
           transformOrigin: "top left",
-          width: `${100 / boardScale}%`,
-          height: `${100 / boardScale}%`,
+          width: layout.width,
+          left: layout.left,
         }}
       >
         <div className="mb-2 shrink-0">
@@ -314,36 +190,18 @@ export default function BoardDisplay({
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-600 bg-slate-800/55 px-2 py-1.5 shadow">
-                <span className="text-[0.65rem] font-bold uppercase tracking-wide text-slate-300">
-                  Board Zoom
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setBoardZoom((value) => Math.max(75, value - 5))}
-                  className="rounded-md bg-slate-700 px-2 py-1 text-xs font-bold text-white hover:bg-slate-600"
-                >
-                  −
-                </button>
-                <span className="w-10 text-center text-xs font-bold text-white">
-                  {boardZoom}%
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setBoardZoom((value) => Math.min(125, value + 5))}
-                  className="rounded-md bg-slate-700 px-2 py-1 text-xs font-bold text-white hover:bg-slate-600"
-                >
-                  +
-                </button>
-                {autoFitScale < 0.99 ? (
-                  <span
-                    className="rounded bg-slate-900/80 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200"
-                    title="The board is automatically fitting itself to this screen."
-                  >
-                    Fit {Math.round(autoFitScale * 100)}%
-                  </span>
-                ) : null}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const change = document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : viewportRef.current?.requestFullscreen?.();
+                  change?.catch(error => console.warn("Could not change board fullscreen mode:", error));
+                }}
+                className="shrink-0 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold"
+              >
+                Toggle Full Screen
+              </button>
 
               {(roster.attendings || roster.residents || roster.upperLevels) && (
                 <div className="flex min-w-[360px] flex-1 flex-wrap justify-center gap-1.5 xl:gap-2">
@@ -467,10 +325,9 @@ export default function BoardDisplay({
 
         <div className="min-h-0 flex-1">
           <div
-            ref={gridRef}
-            className="grid h-full auto-rows-fr gap-2.5 xl:gap-3"
+            className="grid auto-rows-fr gap-3"
             style={{
-              gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
             }}
           >
             {ROOM_OPTIONS.map((room) => {
@@ -614,8 +471,6 @@ export default function BoardDisplay({
                         )}
                       </span>
 
-                      {showCleaningNotice && <RoomCleaningNotice />}
-
                       {grayRows.length > 0 && (
                         <div className="mt-auto space-y-1 pt-1">
                           {grayRows.slice(0, 2).map(({ patient, encounter }) => (
@@ -660,6 +515,7 @@ export default function BoardDisplay({
                       </p>
                     </div>
                   )}
+                  {showCleaningNotice && <RoomCleaningNotice />}
                 </div>
               );
             })}

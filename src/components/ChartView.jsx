@@ -402,6 +402,9 @@ export default function ChartView({
   canSignAsUpperLevel,
   canSignAsAttending,
   canSignWithAttendingPin,
+  canSignWithResidentPin,
+  soapPinProviders,
+  signSoapAsResidentWithPin,
   signSoapAsUpperLevel,
   signSoapAsAttending,
   canSubmitForUpperLevel,
@@ -409,6 +412,9 @@ export default function ChartView({
   submitSoapForUpperLevel,
   submitSoapForAttending,
   soapBusy,
+  soapActionBusy,
+  soapHasUnsavedEdits,
+  soapEditConflict,
   soapUiMessage,
   formatRoleLabel,
   canReopenSoap,
@@ -421,7 +427,6 @@ export default function ChartView({
   attendingSignerName,
   activeStudents,
   activeUpperLevels,
-  activeAttendings,
   signSoapAsAttendingWithPin,
   saveInHouseLabs,
   saveSendOutLabs,
@@ -981,7 +986,9 @@ export default function ChartView({
       case "awaiting_upper":
         return { label: "Awaiting Upper Level / Resident", color: "bg-yellow-100 text-yellow-800" };
       case "awaiting_attending":
-        return { label: "Awaiting Attending", color: "bg-blue-100 text-blue-800" };
+        return selectedEncounter?.residentSignedAt
+          ? { label: "Resident Signed · Awaiting Attending", color: "bg-violet-200 text-violet-950" }
+          : { label: "Awaiting Attending", color: "bg-blue-100 text-blue-800" };
       case "signed":
         return { label: "Fully Signed", color: "bg-green-100 text-green-800" };
       default:
@@ -1087,13 +1094,26 @@ export default function ChartView({
   const [showTimeline, setShowTimeline] = useState(false);
   const [showSendOutLabs, setShowSendOutLabs] = useState(false);
   const [showSignModal, setShowSignModal] = useState(false);
+  const [providerSearch, setProviderSearch] = useState("");
   const [showAudit, setShowAudit] = useState(false);
   const [showSocialWorkNotes, setShowSocialWorkNotes] = useState(false);
   const [showPhysicalTherapyNotes, setShowPhysicalTherapyNotes] = useState(false);
   const [showFiredStartWarning, setShowFiredStartWarning] = useState(false);
-  const [selectedAttendingId, setSelectedAttendingId] = useState("");
+  const [selectedSignerId, setSelectedSignerId] = useState("");
+  const selectedSigner = soapPinProviders.find((provider) => provider.id === selectedSignerId);
+  const filteredPinProviders = soapPinProviders.filter((provider) =>
+    providerSearch.trim().toLowerCase().split(/\s+/).every((term) =>
+      `${provider.full_name || ""} ${provider.role}`.toLowerCase().includes(term)
+    )
+  );
+
+  function getPinProviderUnavailableReason(provider) {
+    if (!provider.signature_pin_set) return "PIN setup needed";
+    const eligible = provider.role === "resident" ? canSignWithResidentPin : canSignWithAttendingPin;
+    return eligible ? "" : "Unavailable for this note";
+  }
   const [openAssignmentMenu, setOpenAssignmentMenu] = useState(null);
-  const [attendingPin, setAttendingPin] = useState("");
+  const [signerPin, setSignerPin] = useState("");
   const [chiefComplaintDraft, setChiefComplaintDraft] = useState(
     selectedEncounter?.chiefComplaint || ""
   );
@@ -1421,7 +1441,9 @@ export default function ChartView({
     ? selectedEncounter.importedSendOutLabs
     : [];
   const isOphtho = isOphthoEncounter(selectedEncounter);
-  const isSoapLocked = selectedEncounter?.soapStatus === "signed" || (isOphtho && (!canUseOphtho || selectedEncounter?.soapStatus === "completed"));
+  const isSoapLocked = selectedEncounter?.soapStatus === "signed" ||
+    (selectedEncounter?.residentSignedAt && userRole !== "attending") ||
+    (isOphtho && (!canUseOphtho || selectedEncounter?.soapStatus === "completed"));
   const isSupportDataLocked = false;
   const clinicAlert = getClinicAlert(new Date());
   const vitalsHistory = patientVitalHistory(selectedPatient?.encounters || []);
@@ -2991,7 +3013,7 @@ function getSelectedRoomOptionClass() {
 
               <div className="mt-5">
                 {selectedEncounter?.noteType === "ophthalmology" || selectedEncounter?.specialtyType === "ophthalmology" ? (
-                  <OphthalmologySoapForm soapDraft={soapDraft} updateSoapDraftField={updateSoapDraftField} isSoapLocked={isSoapLocked} />
+                  <OphthalmologySoapForm soapDraft={soapDraft} updateSoapDraftField={updateSoapDraftField} isSoapLocked={isSoapLocked || soapActionBusy} />
                 ) : (
                   <div className="grid gap-4 lg:grid-cols-2">
                     {[
@@ -3002,25 +3024,34 @@ function getSelectedRoomOptionClass() {
                     ].map(([field, label]) => (
                       <div key={field}>
                         <label className="mb-1 block text-sm font-semibold text-slate-700">{label}</label>
-                        <textarea value={soapDraft?.[field] || ""} onChange={(event) => updateSoapDraftField(field, event.target.value)} disabled={isSoapLocked} className="min-h-[150px] w-full rounded-xl border border-slate-300 p-3 text-sm leading-6 disabled:bg-slate-100" />
+                        <textarea value={soapDraft?.[field] || ""} onChange={(event) => updateSoapDraftField(field, event.target.value)} readOnly={isSoapLocked || soapActionBusy} className="min-h-[150px] w-full rounded-xl border border-slate-300 p-3 text-sm leading-6 disabled:bg-slate-100" />
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {soapUiMessage ? <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">{soapUiMessage}</p> : null}
+              <div role="status" className="mt-3 space-y-1 text-sm text-slate-700">
+                {soapHasUnsavedEdits && <p className="font-medium text-amber-900">
+                  {isSoapLocked ? "This note is now locked. You can copy your unsaved text above."
+                    : soapEditConflict ? "The saved note changed on another device. Your unsaved text is still here. Review it before choosing Save Draft."
+                      : "Unsaved changes"}
+                </p>}
+                {soapUiMessage && <p className="rounded-lg bg-slate-100 px-3 py-2">{soapUiMessage}</p>}
+              </div>
 
               <div className="mt-5 flex flex-wrap gap-2">
                 <button type="button" onClick={handleExportEncounterPdf} className="rounded-lg border border-slate-400 px-4 py-2 font-semibold text-slate-700">Export PDF</button>
-                {!isSoapLocked ? <button type="button" onClick={saveSoapNote} disabled={soapBusy} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Save Draft</button> : null}
+                {!isSoapLocked ? <button type="button" onClick={() => saveSoapNote()} disabled={soapBusy} className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Save Draft</button> : null}
                 {isOphtho && !isSoapLocked && <button type="button" onClick={onSubmitOphthoFinal} disabled={soapBusy} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit Final</button>}
                 {!isOphtho && canSubmitForUpperLevel ? <button type="button" onClick={submitSoapForUpperLevel} disabled={soapBusy} className="rounded-lg bg-violet-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit to Upper Level</button> : null}
-                {!isOphtho && canSubmitForAttending ? <button type="button" onClick={submitSoapForAttending} disabled={soapBusy} className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Submit to Attending</button> : null}
+                {!isOphtho && canSubmitForAttending ? <button type="button" onClick={submitSoapForAttending} disabled={soapBusy} className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">{userRole === "resident" ? "Sign and Send to Attending" : "Submit to Attending"}</button> : null}
                 {selectedEncounter?.residentSignedAt ? <p className="text-sm text-slate-600">Resident signed: {residentSignerName || "Unknown User"} · {new Date(selectedEncounter.residentSignedAt).toLocaleString()}</p> : null}
                   {!isOphtho && canSignAsUpperLevel ? <button type="button" onClick={signSoapAsUpperLevel} disabled={soapBusy} className="rounded-lg bg-purple-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{userRole === "resident" ? "Resident Sign" : "Upper-Level Sign"}</button> : null}
                 {!isOphtho && canSignAsAttending ? <button type="button" onClick={signSoapAsAttending} disabled={soapBusy} className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">Attending Sign</button> : null}
-                {!isOphtho && canSignWithAttendingPin && activeAttendings?.length ? <button type="button" onClick={() => setShowSignModal(true)} disabled={soapBusy} className="rounded-lg border border-emerald-700 px-4 py-2 font-semibold text-emerald-800 disabled:opacity-50">Attending Sign with PIN</button> : null}
+                {!isOphtho && (canSignWithAttendingPin || canSignWithResidentPin) && soapPinProviders.length > 0 && (
+                  <button type="button" data-help="resident-sign-pin" onClick={() => setShowSignModal(true)} disabled={soapBusy} className="rounded-lg border border-violet-700 px-4 py-2 font-semibold text-violet-800 disabled:opacity-50">Sign with Provider PIN</button>
+                )}
                 {canReopenSoap ? <button type="button" onClick={reopenSoapNote} disabled={soapBusy} className="rounded-lg border border-amber-500 px-4 py-2 font-semibold text-amber-800 disabled:opacity-50">Reopen Note</button> : null}
               </div>
             </div>
@@ -3426,29 +3457,62 @@ function getSelectedRoomOptionClass() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h3 className="text-lg font-semibold text-slate-900">
-              Attending Signature
+              Sign with Provider PIN
             </h3>
             <p className="mt-1 text-sm text-slate-600">
-              Select the attending and enter their 4-digit PIN to sign this note.
+              Select a provider and have them enter their four-digit PIN.
             </p>
 
             <div className="mt-4 space-y-4">
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">
-                  Attending
+                <label htmlFor="signature-provider-search" className="mb-1 block text-sm font-medium text-slate-700">
+                  Provider
                 </label>
-                <select
-                  value={selectedAttendingId}
-                  onChange={(e) => setSelectedAttendingId(e.target.value)}
+                <input
+                  id="signature-provider-search"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Search by provider name or role"
+                  value={providerSearch}
+                  readOnly={soapActionBusy}
+                  onChange={(event) => {
+                    setProviderSearch(event.target.value);
+                    setSelectedSignerId("");
+                    setSignerPin("");
+                  }}
                   className="min-h-[44px] w-full rounded-lg border px-3 py-2 text-sm sm:text-base"
-                >
-                  <option value="">Select attending</option>
-                  {activeAttendings?.map((attending) => (
-                    <option key={attending.id} value={attending.id}>
-                      {attending.full_name}
-                    </option>
-                  ))}
-                </select>
+                />
+                {selectedSigner ? (
+                  <p className="mt-2 text-sm font-medium text-slate-700">
+                    {selectedSigner.role === "resident" ? "Resident review · Attending signature still required" : "Attending · Final signature"}
+                  </p>
+                ) : (
+                  <ul aria-label="Matching providers" className="mt-1 max-h-48 overflow-y-auto rounded-xl border bg-white shadow-sm">
+                    {filteredPinProviders.map((provider) => {
+                      const unavailableReason = getPinProviderUnavailableReason(provider);
+                      return (
+                        <li key={provider.id}>
+                          <button
+                            type="button"
+                            disabled={Boolean(unavailableReason)}
+                            onClick={() => {
+                              setSelectedSignerId(provider.id);
+                              setProviderSearch(provider.full_name || "");
+                            }}
+                            className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:text-slate-500"
+                          >
+                            <span className="flex-1">{provider.full_name || "Unnamed provider"}</span>
+                            <span className={provider.role === "resident" ? "rounded bg-violet-100 px-2 text-violet-900" : "rounded bg-emerald-100 px-2 text-emerald-900"}>
+                              {provider.role === "resident" ? "Resident" : "Attending"}
+                            </span>
+                            {unavailableReason && <span className="w-full text-xs">{unavailableReason}</span>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                    {filteredPinProviders.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">No matching providers.</li>}
+                  </ul>
+                )}
               </div>
 
               <div>
@@ -3456,7 +3520,9 @@ function getSelectedRoomOptionClass() {
                   4-Digit PIN
                 </label>
                 <input
-                  id="attending-signature-pin"
+                  id="provider-signature-pin"
+                  disabled={!selectedSigner}
+                  readOnly={soapActionBusy}
                   type="password"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -3465,9 +3531,9 @@ function getSelectedRoomOptionClass() {
                   spellCheck={false}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                   name="one-time-code"
-                  value={attendingPin}
+                  value={signerPin}
                   onChange={(e) =>
-                    setAttendingPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+                    setSignerPin(e.target.value.replace(/\D/g, "").slice(0, 4))
                   }
                   onPaste={(e) => e.preventDefault()}
                   placeholder="Enter PIN"
@@ -3481,8 +3547,9 @@ function getSelectedRoomOptionClass() {
               <button
                 onClick={() => {
                   setShowSignModal(false);
-                  setSelectedAttendingId("");
-                  setAttendingPin("");
+                  setProviderSearch("");
+                  setSelectedSignerId("");
+                  setSignerPin("");
                 }}
                 className="flex-1 rounded-lg bg-slate-200 px-4 py-3 text-slate-700 hover:bg-slate-300"
               >
@@ -3491,20 +3558,19 @@ function getSelectedRoomOptionClass() {
 
               <button
                 onClick={async () => {
-                  const success = await signSoapAsAttendingWithPin(
-                    selectedAttendingId,
-                    attendingPin
-                  );
+                  const signWithPin = selectedSigner.role === "resident" ? signSoapAsResidentWithPin : signSoapAsAttendingWithPin;
+                  const success = await signWithPin(selectedSignerId, signerPin);
 
                   if (success) {
                     setShowSignModal(false);
-                    setSelectedAttendingId("");
-                    setAttendingPin("");
+                    setProviderSearch("");
+                    setSelectedSignerId("");
+                    setSignerPin("");
                   } else {
-                    setAttendingPin("");
+                    setSignerPin("");
                   }
                 }}
-                disabled={!selectedAttendingId || attendingPin.length !== 4 || soapBusy}
+                disabled={!selectedSigner || Boolean(getPinProviderUnavailableReason(selectedSigner)) || signerPin.length !== 4 || soapBusy}
                 className="flex-1 rounded-lg bg-emerald-600 px-4 py-3 text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {soapBusy ? "Signing..." : "Sign Note"}

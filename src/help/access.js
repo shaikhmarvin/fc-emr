@@ -1,5 +1,8 @@
 // Search shortcuts follow the app's existing navigation capabilities.
 export function helpAccess({ role, admin, leadership, dashboard, refill, programs, specialty, research, specialties = [] }) {
+  if (role === 'resident') {
+    return { role, views: ['queue', 'formulary', 'chart'], admin, leadership, specialties: [] };
+  }
   const exclusive = ['lab', 'pharmacy', 'social_work', 'physical_therapy'].includes(role);
   const views = [
     dashboard && !exclusive && 'dashboard',

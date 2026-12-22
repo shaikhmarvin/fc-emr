@@ -1,27 +1,28 @@
 import { useState } from "react";
 import { canCompletePresentation } from "../utils";
 
-export default function PresentationButton({ encounter, patientName, onComplete }) {
+export default function PresentationButton({ encounter, patientName, onChange }) {
   const [saving, setSaving] = useState(false);
-  if (!onComplete || !canCompletePresentation(encounter) || encounter.presentationCompletedAt) return null;
+  if (!onChange || !canCompletePresentation(encounter)) return null;
+  const completedAt = encounter.presentationCompletedAt;
 
   return (
     <button
       type="button"
-      data-help="complete-presentation"
-      aria-label={`Mark ${patientName} as presented`}
+      data-help={completedAt ? "undo-presentation" : "complete-presentation"}
+      aria-label={completedAt ? `Undo presentation for ${patientName}` : `Mark ${patientName} as presented`}
       disabled={saving}
       className="rounded-lg border border-indigo-300 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-60"
       onClick={async () => {
         setSaving(true);
         try {
-          await onComplete(encounter.id);
+          await onChange(encounter.id, completedAt);
         } finally {
           setSaving(false);
         }
       }}
     >
-      {saving ? "Saving…" : "Patient Has Been Presented"}
+      {saving ? "Saving…" : completedAt ? "Undo Presentation" : "Patient Has Been Presented"}
     </button>
   );
 }

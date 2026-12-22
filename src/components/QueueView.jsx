@@ -7,6 +7,8 @@ import { formatDate, getEncounterStatusLabel, getStatusClasses, getStatusLabel, 
 import { VISIT_TYPE_BADGE_STYLES, getEncounterVisitTypeKey, isRefillOnlyEncounter as isRefillVisit, isSpecialtyOnlyEncounter as isSpecialtyVisit } from "../constants";
 export default function QueueView({
   queueMode = "general",
+  medicalSoapEnabled,
+  onSaveSignaturePin,
   womensHealthEventDate = "",
   userRole,
   searchForm,
@@ -32,7 +34,7 @@ export default function QueueView({
   ROOM_OPTIONS,
   onAssignFromQueue,
   onMarkLwobs,
-  onCompletePresentation,
+  onChangePresentation,
   onMarkMedicationsReady,
   onMarkPatientSentToPharmacy,
   onClearPharmacyStatus,
@@ -71,6 +73,30 @@ export default function QueueView({
 
   const [queueAssignmentDrafts, setQueueAssignmentDrafts] = useState({});
   const [queueSearch, setQueueSearch] = useState("");
+  const [savingSignaturePin, setSavingSignaturePin] = useState(false);
+  const [signaturePinMessage, setSignaturePinMessage] = useState("");
+
+  async function saveSignaturePin(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const pin = fields.get("pin");
+    if (pin !== fields.get("confirmPin")) {
+      setSignaturePinMessage("PINs do not match.");
+      return;
+    }
+
+    try {
+      setSavingSignaturePin(true);
+      await onSaveSignaturePin(pin);
+      form.reset();
+      setSignaturePinMessage("Signature PIN saved.");
+    } catch (error) {
+      setSignaturePinMessage(error.message);
+    } finally {
+      setSavingSignaturePin(false);
+    }
+  }
   const [prioritizeRefillOnly, setPrioritizeRefillOnly] = useState(false);
   const [pharmacyStatusFilter, setPharmacyStatusFilter] = useState("all");
   const [ophthoPriorityView, setOphthoPriorityView] = useState(false);
@@ -1421,12 +1447,33 @@ const canMarkSeenBySocialWork =
         </section>
       )}
 
+      {onSaveSignaturePin && (medicalSoapEnabled || userRole === "attending") && (
+        <details className="rounded-2xl bg-white p-4 shadow">
+          <summary data-help="signature-pin-setup" className="cursor-pointer font-semibold">Set or change signature PIN</summary>
+          <form onSubmit={saveSignaturePin} className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              4-digit PIN
+              <input name="pin" type="password" inputMode="numeric" autoComplete="new-password" required maxLength={4} pattern="[0-9]{4}" className="mt-1 block w-32 rounded-lg border p-2" />
+            </label>
+            <label className="text-sm">
+              Confirm PIN
+              <input name="confirmPin" type="password" inputMode="numeric" autoComplete="new-password" required maxLength={4} pattern="[0-9]{4}" className="mt-1 block w-32 rounded-lg border p-2" />
+            </label>
+            <button type="submit" disabled={savingSignaturePin} className="rounded-lg bg-violet-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+              {savingSignaturePin ? "Saving…" : "Save PIN"}
+            </button>
+            <p role="status" className="w-full text-sm text-slate-700">{signaturePinMessage}</p>
+          </form>
+        </details>
+      )}
       <div className="rounded-2xl bg-white p-4 shadow sm:p-5">
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h3 className="text-lg font-semibold">
-              {userRole === "attending"
-                ? "Awaiting Signature"
+              {userRole === "resident"
+                ? "General Clinic Queue"
+                : userRole === "attending"
+                ? (medicalSoapEnabled ? "Awaiting Signature" : "General Clinic Queue")
                 : canUseOphthoQueueTools
                   ? "Ophtho Queue"
                   : userRole === "leadership"
@@ -1438,8 +1485,10 @@ const canMarkSeenBySocialWork =
                       : "Waiting Queue"}
             </h3>
             <p className="mt-1 text-sm font-medium text-slate-800">
-              {userRole === "attending"
-                ? "Patients awaiting attending signature."
+              {userRole === "resident"
+                ? (medicalSoapEnabled ? "Active visits and notes awaiting review or attending signature." : "General clinic patients for the selected date.")
+                : userRole === "attending"
+                ? (medicalSoapEnabled ? "Patients awaiting attending signature." : "General clinic patients for the selected date.")
                 : canUseOphthoQueueTools
                   ? "On Day shows ophthalmology visits and listed patients. Off Day shows patients ready for eye screening after intake. These controls affect your ophthalmology view only."
                   : userRole === "leadership"
@@ -1682,11 +1731,17 @@ const canMarkSeenBySocialWork =
                   </span>
                 </div>
 
+                {medicalSoapEnabled && encounter.soapStatus === "awaiting_attending" && encounter.residentSignedAt && (
+                  <span className="self-start rounded-full bg-violet-200 px-2 py-1 text-xs font-semibold text-violet-950">
+                    Resident signed · Awaiting attending
+                  </span>
+                )}
+
                 <div className="self-start empty:hidden">
                   <PresentationButton
                     encounter={encounter}
                     patientName={getFullQueuePatientName(patient)}
-                    onComplete={onCompletePresentation}
+                    onChange={onChangePresentation}
                   />
                 </div>
 

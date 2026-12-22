@@ -78,7 +78,7 @@ export function useAuthSession() {
       }
     }
 
-    if (authRole === "attending") {
+    if (["attending", "resident"].includes(authRole)) {
       if (authPin.length !== 4 || !/^\d{4}$/.test(authPin)) {
         setAuthMessage("PIN must be exactly 4 digits.");
         setAuthLoading(false);
@@ -98,7 +98,7 @@ export function useAuthSession() {
         classification: authClassification || null,
         role: authRole,
         approval_status: "pending",
-        signature_pin: authRole === "attending" ? authPin : null,
+        signature_pin: ["attending", "resident"].includes(authRole) ? authPin : null,
       });
       setAuthMessage("Signup successful. You can now sign in.");
       setAuthPassword("");

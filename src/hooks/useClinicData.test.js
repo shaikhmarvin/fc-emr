@@ -7,6 +7,41 @@ const source = readFileSync(new URL('./useClinicData.js', import.meta.url), 'utf
   .replace(/import[\s\S]*?from\s*"[^"]+";/g, '')
   .replace('export function useClinicData', 'function useClinicData');
 
+test('the display board receives presentation completion and undo through encounter realtime', () => {
+  let state = [{ id: 'patient', encounters: [] }];
+  const effects = [];
+  let receiveEncounter;
+  const channel = {
+    on(_event, filter, callback) {
+      if (filter.table === 'encounters') receiveEncounter = callback;
+      return this;
+    },
+    subscribe() { return this; },
+  };
+  const dependencies = {
+    useState: () => [state, next => { state = next(state); }],
+    useRef: value => ({ current: value }),
+    useCallback: callback => callback,
+    useEffect: effect => effects.push(effect),
+    getEncounterVisitTypeKey: () => 'general',
+    mapDbStatusToUi: status => status,
+    supabase: { channel: () => channel, removeChannel: () => {} },
+  };
+  const makeHook = new Function(...Object.keys(dependencies), `${source}; return useClinicData;`);
+  makeHook(...Object.values(dependencies))({ authReady: true, session: {}, userRole: 'leadership', isBoardDisplayMode: true });
+  effects[0]();
+  const cleanup = effects[2]();
+  for (const completedAt of ['2026-12-22T18:00:00Z', null]) {
+    receiveEncounter({
+      eventType: 'UPDATE',
+      new: { id: 'visit', patient_id: 'patient', room: '4', status: 'in_visit', presentation_completed_at: completedAt },
+    });
+    assert.equal(state[0].encounters[0].presentationCompletedAt, completedAt);
+    assert.equal(state[0].encounters[0].roomNumber, '4');
+  }
+  cleanup();
+});
+
 test('stale refreshes cannot undo shared button updates or post-save reloads', async () => {
   const cases = [
     { status: 'in_visit' },

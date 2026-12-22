@@ -39,7 +39,23 @@
   background: linear-gradient(105deg, #fce7f0 0 52%, #8d325f 52% 76%, #76536b 76%);
 }
 
-@keyframes room-vacuum {
-  from { transform: translateX(0); }
-  to { transform: translateX(1.25rem); }
+.room-cleaning-vacuum { left: 0; }
+.room-cleaning-poop { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .room-cleaning-vacuum { animation: room-vacuum-pass 4s ease-in-out infinite; }
+  .room-cleaning-poop { animation: room-vacuum-pickup 4s linear infinite; }
+}
+
+@keyframes room-vacuum-pass {
+  0%, 90%, 100% { left: 0; }
+  50% { left: calc(70% - 24px); }
+  57% { left: calc(70% - 16px); }
+  66% { left: calc(100% - 2rem); }
+}
+
+@keyframes room-vacuum-pickup {
+  0%, 50% { opacity: 1; transform: translate(0) scale(1); }
+  57%, 94% { opacity: 0; transform: translate(-8px, -5px) scale(0.15); }
+  100% { opacity: 1; transform: translate(0) scale(1); }
 }

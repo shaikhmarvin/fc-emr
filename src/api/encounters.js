@@ -680,6 +680,22 @@ export async function updateEncounterInSupabase(encounterId, updates, conditions
     query = query.eq("soap_status", conditions.expectedSoapStatus);
   }
 
+  if (conditions.expectedMedicalSoap) {
+    const soapColumns = {
+      hpi: "soapSubjective",
+      objective: "soapObjective",
+      assessment: "soapAssessment",
+      plan: "soapPlan",
+      notes: "notes",
+    };
+    for (const [column, field] of Object.entries(soapColumns)) {
+      const savedValue = conditions.expectedMedicalSoap[field];
+      query = savedValue === ""
+        ? query.or(`${column}.is.null,${column}.eq.""`)
+        : query.eq(column, savedValue);
+    }
+  }
+
   const { data, error } = await query.select().maybeSingle();
 
   if (error) throw error;

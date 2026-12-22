@@ -41,7 +41,7 @@ export default function AppHeader({
         <div className="min-w-0">
           <h2 className="truncate text-xl font-bold text-slate-800 sm:text-3xl lg:text-2xl">
             {activeView === "dashboard" && "Clinic Dashboard"}
-            {activeView === "queue" && "Live Waiting Queue"}
+            {activeView === "queue" && (userRole === "resident" || (userRole === "attending" && !medicalSoapEnabled) ? "General Clinic Queue" : "Live Waiting Queue")}
             {activeView === "board" && "Main Room Board"}
             {activeView === "formulary" && "Clinic Formulary"}
             {activeView === "chart" && "Patient Chart"}
@@ -103,7 +103,7 @@ export default function AppHeader({
             data-help="display-board"
             onClick={() => {
               const url = `${window.location.origin}${window.location.pathname}?display=board`;
-              window.open(url, "_blank", "width=1600,height=900");
+              window.open(url, "_blank", "noopener");
             }}
             className="rounded-lg bg-slate-700 px-4 py-2 text-sm text-white hover:bg-slate-800"
           >

@@ -71,9 +71,31 @@ test('presentation completion help is available to attendings and residents', ()
   }
 });
 
+test('leadership can find display sizing and fullscreen help', () => {
+  assert.equal(searchHelp(guides, 'tv display zoom')[0]?.id, 'display');
+});
+
 test('program-specific guides follow assigned specialties', () => {
   const access = helpAccess({ role: 'physical_therapy', programs: true, specialty: true, specialties: ['Physical Therapy'] });
   const visible = availableHelpGuides(HELP_GUIDES, access);
   assert.ok(visible.some(item => item.id === 'pt-schedule'));
   assert.ok(!visible.some(item => ['ophtho', 'dermatology', 'counseling'].includes(item.id)));
+});
+
+test('residents find sign-off and presentation with queue, formulary, and chart access', () => {
+  const access = helpAccess({ role: 'resident', dashboard: true, refill: true, programs: true, specialty: true });
+  assert.deepEqual(access.views, ['queue', 'formulary', 'chart']);
+  const visible = availableHelpGuides(HELP_GUIDES, access);
+  assert.ok(searchHelp(visible, 'resident cosign pin').some(item => item.id === 'resident-sign-pin'));
+  assert.ok(searchHelp(visible, 'patient presented').some(item => item.id === 'complete-presentation'));
+  const pharmacy = availableHelpGuides(HELP_GUIDES, helpAccess({ role: 'pharmacy' }));
+  assert.ok(!pharmacy.some(item => item.id === 'resident-sign-pin'));
+});
+
+test('signature PIN setup help is available to attendings and residents', () => {
+  for (const role of ['attending', 'resident', 'student', 'leadership']) {
+    const visible = availableHelpGuides(HELP_GUIDES, helpAccess({ role }));
+    const results = searchHelp(visible, 'change signature pin');
+    assert.equal(results.some(item => item.id === 'signature-pin'), ['attending', 'resident'].includes(role), role);
+  }
 });

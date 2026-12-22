@@ -1,3 +1,5 @@
+import { acknowledgeSoapEdits, applySoapEdits, editSoapField, hasSoapEditConflict } from "./utils/soapDraft.js";
+import { canAttendingSignSoap, canSubmitSoapForAttending, canSubmitSoapForUpperLevel, canUpperLevelSignSoap, canUseAttendingPin } from "./utils/soapWorkflow.js";
 import { useUserActivity } from "./hooks/useUserActivity.js";
 import { helpAccess } from "./help/access.js";
 import { combinedMentalHealthSettings, combinedMentalHealthAccess } from "./utils/mentalHealthService.js";
@@ -31,7 +33,7 @@ import { clinicEventForDate, womensHealthChiefComplaint } from "./utils/clinicEv
 import { isolateGeneralVisitUpdates } from "./utils/encounterProgress.js";
 import { specialtyCheckIns } from "./utils/specialtyCheckInNotifications.js";
 import { specialtyProgram, specialtyReportingGroup, matchesSpecialtyFilter } from "./utils/specialtyTracker.js";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import { createPatientInSupabase, updatePatientInSupabase, mergePatientsByMrnInSupabase, mergePatientsInSupabase } from "./api/patients";
 import {
@@ -1427,71 +1429,6 @@ export default function App() {
   const [formulary, setFormulary] = useState([]);
   const [formularyLoaded, setFormularyLoaded] = useState(false);
 
-  function getNextSoapStatus(authorRole) {
-    if (authorRole === "student" || authorRole === "leadership") {
-      return "awaiting_upper";
-    }
-
-    if (["upper_level", "resident"].includes(authorRole)) {
-      return "awaiting_attending";
-    }
-
-    if (authorRole === "attending") {
-      return "signed";
-    }
-
-    return "draft";
-  }
-
-  function canUpperLevelSignSoap(role, encounter) {
-    if (isOphthalmologyEncounter(encounter)) return false;
-    if (role === "resident") {
-      return !encounter?.attendingSignedAt && !encounter?.residentSignedAt &&
-        ["awaiting_upper", "awaiting_attending"].includes(encounter?.soapStatus) &&
-        ["student", "upper_level", "leadership"].includes(encounter?.soapAuthorRole);
-    }
-    if (role !== "upper_level") return false;
-    return encounter?.soapStatus === "awaiting_upper";
-  }
-
-  function canSubmitSoapForUpperLevel(role, encounter) {
-    if (isOphthalmologyEncounter(encounter)) return false;
-    if (!encounter) return false;
-    return (
-      (role === "student" || role === "leadership") &&
-      (encounter.soapStatus === "draft" || !encounter.soapStatus)
-    );
-  }
-
-  function canSubmitSoapForAttending(role, encounter) {
-    if (isOphthalmologyEncounter(encounter)) return false;
-    if (!encounter) return false;
-
-    const isDraft = encounter.soapStatus === "draft" || !encounter.soapStatus;
-    const skipUpperApproved = !!encounter.skipUpperLevel;
-
-    return (
-      (["upper_level", "resident"].includes(role) && isDraft) ||
-      ((role === "student" || role === "leadership") && isDraft && skipUpperApproved)
-    );
-  }
-
-  function canAttendingSignSoap(role, encounter) {
-    if (isOphthalmologyEncounter(encounter)) return false;
-    if (!encounter) return false;
-
-    if (role !== "attending" || !!encounter.attendingSignedAt) return false;
-
-    return encounter.soapStatus === "awaiting_attending";
-  }
-
-  function canUseAttendingPin(role, encounter) {
-    if (isOphthalmologyEncounter(encounter)) return false;
-    if (!encounter || !!encounter.attendingSignedAt) return false;
-    if (!["student", "upper_level", "resident", "leadership"].includes(role)) return false;
-    return encounter.soapStatus === "awaiting_attending";
-  }
-
   function formatRoleLabel(role) {
     switch (role) {
       case "student":
@@ -1541,12 +1478,12 @@ export default function App() {
     return missing;
   }
 
-  function showSoapMessage(message) {
+  function showSoapMessage(message, keepVisible = false) {
     setSoapUiMessage(message);
     window.clearTimeout(window.__soapMessageTimeout);
-    window.__soapMessageTimeout = window.setTimeout(() => {
-      setSoapUiMessage("");
-    }, 2500);
+    if (!keepVisible) {
+      window.__soapMessageTimeout = window.setTimeout(() => setSoapUiMessage(""), 2500);
+    }
   }
 
   async function logAuditEvent(action, details = {}) {
@@ -1683,13 +1620,12 @@ export default function App() {
 
   const canLabQueueAccess = canUseLabQueue(userRole);
   const canRefill = canRefillAccess || userRole === "attending" || userRole === "leadership";
-  const canAccessDashboard =
+  const canAccessDashboard = userRole !== "resident" && (
     userRole === "leadership" ||
     userRole === "undergraduate" ||
     userRole === "upper_level" ||
-    userRole === "resident" ||
     userRole === "attending" ||
-    canRefill;
+    canRefill);
 
 
   const [clinicSummary, setClinicSummary] = useState({
@@ -4717,15 +4653,29 @@ export default function App() {
     plan: "",
   };
 
-  const [soapDraft, setSoapDraft] = useState({
-    encounterId: null,
-    soapSubjective: "",
-    soapObjective: "",
-    soapAssessment: "",
-    soapPlan: "",
-    notes: "",
-    ophthalmologyNote: { ...EMPTY_OPHTHO_NOTE },
-  });
+  const [soapEditsByVisit, setSoapEditsByVisit] = useState({});
+  const lastFailedSoapEdits = useRef(null);
+
+  useEffect(() => {
+    setSoapEditsByVisit({});
+  }, [signedInUserId]);
+
+  useEffect(() => {
+    if (!Object.keys(soapEditsByVisit).length) return;
+    function warnAboutUnsavedSoap(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnAboutUnsavedSoap);
+    return () => window.removeEventListener("beforeunload", warnAboutUnsavedSoap);
+  }, [soapEditsByVisit]);
+  function signOutWithSoapDraftCheck() {
+    if (Object.keys(soapEditsByVisit).length && !window.confirm(
+      "You have unsaved SOAP text. Sign out and discard those edits?"
+    )) return;
+    return handleSignOut();
+  }
+
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
@@ -4853,33 +4803,30 @@ export default function App() {
     (med) => med.isActive ?? true
   ).length;
 
-  useEffect(() => {
-    if (!selectedEncounter?.id) {
-      setSoapDraft({
-        encounterId: null,
-        soapSubjective: "",
-        soapObjective: "",
-        soapAssessment: "",
-        soapPlan: "",
-        notes: "",
-        ophthalmologyNote: { ...EMPTY_OPHTHO_NOTE },
-      });
-      return;
-    }
+  const soapVisitKey = selectedEncounter ? `${signedInUserId}:${selectedEncounter.id}` : null;
+  const soapEdits = soapEditsByVisit[soapVisitKey];
+  const savedSoapDraft = {
+    soapSubjective: selectedEncounter?.soapSubjective || "",
+    soapObjective: selectedEncounter?.soapObjective || "",
+    soapAssessment: selectedEncounter?.soapAssessment || "",
+    soapPlan: selectedEncounter?.soapPlan || "",
+    notes: selectedEncounter?.notes || "",
+    ophthalmologyNote: { ...EMPTY_OPHTHO_NOTE, ...(selectedEncounter?.ophthalmologyNote || {}) },
+  };
+  const soapDraft = soapEdits ? applySoapEdits(savedSoapDraft, soapEdits) : savedSoapDraft;
+  const soapEditConflict = Boolean(soapEdits && hasSoapEditConflict(savedSoapDraft, soapEdits));
 
-    setSoapDraft({
-      encounterId: selectedEncounter.id,
-      soapSubjective: selectedEncounter.soapSubjective || "",
-      soapObjective: selectedEncounter.soapObjective || "",
-      soapAssessment: selectedEncounter.soapAssessment || "",
-      soapPlan: selectedEncounter.soapPlan || "",
-      notes: selectedEncounter.notes || "",
-      ophthalmologyNote: {
-        ...EMPTY_OPHTHO_NOTE,
-        ...(selectedEncounter.ophthalmologyNote || {}),
-      },
+  function acknowledgeSavedSoapDraft() {
+    if (!soapEdits) return;
+    setSoapEditsByVisit((previous) => {
+      if (!previous[soapVisitKey]) return previous;
+      const next = { ...previous };
+      const remaining = acknowledgeSoapEdits(next[soapVisitKey], soapEdits);
+      if (Object.keys(remaining).length) next[soapVisitKey] = remaining;
+      else delete next[soapVisitKey];
+      return next;
     });
-  }, [selectedEncounter?.id]);
+  }
 
   useEffect(() => {
     if (isLeadershipView && selectedEncounter?.id) {
@@ -4892,6 +4839,11 @@ export default function App() {
   const canSignAsUpperLevel = canUpperLevelSignSoap(userRole, selectedEncounter);
   const canSignAsAttending = canAttendingSignSoap(userRole, selectedEncounter);
   const canSignWithAttendingPin = canUseAttendingPin(userRole, selectedEncounter);
+  const canSignWithResidentPin = ["student", "upper_level"].includes(userRole) &&
+    canUpperLevelSignSoap("resident", selectedEncounter);
+  const soapPinProviders = profiles
+    .filter((profile) => ["attending", "resident"].includes(profile.role) && profile.approval_status === "approved")
+    .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
   const canSubmitForUpperLevel = canSubmitSoapForUpperLevel(
     userRole,
     selectedEncounter
@@ -5780,7 +5732,7 @@ export default function App() {
   }, [allEncounterRows, session?.user?.id, userRole, currentSpecialtyAccess, programEntries]);
   const canUseWholeClinicQueueTools = canUseOphthoQueueTools || userRole === "social_work";
 
-  const canAccessPrograms = isLeadershipView || currentSpecialtyAccess.length > 0;
+  const canAccessPrograms = userRole !== "resident" && (isLeadershipView || currentSpecialtyAccess.length > 0);
 
   const filteredProfiles = useMemo(() => {
     let nextProfiles = profiles;
@@ -6465,6 +6417,11 @@ export default function App() {
           .toLowerCase()
           .includes(currentUserName.toLowerCase())
       );
+    } else if (userRole === "resident") {
+      rows = activeRows.filter(({ encounter }) => isGeneralClinicEncounter(encounter) && (
+        ["awaiting_upper", "awaiting_attending"].includes(encounter.soapStatus) ||
+        ["roomed", "in_visit"].includes(encounter.status)
+      ));
     } else if (userRole === "attending") {
       rows = activeRows.filter(
         ({ encounter }) => encounter.soapStatus === "awaiting_attending" ||
@@ -6962,14 +6919,13 @@ export default function App() {
     return activeTodayProfiles.filter((profile) => profile.role === "attending");
   }, [activeTodayProfiles]);
 
-  const canAccessSpecialtyQueue =
+  const canAccessSpecialtyQueue = userRole !== "resident" && (
     userRole === "leadership" ||
     userRole === "student" ||
     userRole === "upper_level" ||
-    userRole === "resident" ||
     userRole === "attending" ||
     userRole === "physical_therapy" ||
-    currentSpecialtyAccess.length > 0;
+    currentSpecialtyAccess.length > 0);
 
   async function handleChangeProfileRole(
     profileId,
@@ -8367,22 +8323,11 @@ export default function App() {
   }
 
   function updateSoapDraftField(field, value) {
-    setSoapDraft((prev) => {
-      if (field === "ophthalmologyNote") {
-        return {
-          ...prev,
-          ophthalmologyNote: {
-            ...EMPTY_OPHTHO_NOTE,
-            ...(value || {}),
-          },
-        };
-      }
-
-      return {
-        ...prev,
-        [field]: value,
-      };
-    });
+    if (!soapVisitKey) return;
+    setSoapEditsByVisit((previous) => ({
+      ...previous,
+      [soapVisitKey]: editSoapField(previous[soapVisitKey] || {}, field, value, savedSoapDraft[field]),
+    }));
   }
 
   async function saveInHouseLabs(nextLabs) {
@@ -8429,6 +8374,10 @@ export default function App() {
       }))
     );
 
+    notifyDisplayBoard();
+  }
+
+  function notifyDisplayBoard() {
     // Wake an already-open board display in this browser immediately. The
     // Supabase encounter subscription handles displays on other devices.
     try {
@@ -8440,11 +8389,16 @@ export default function App() {
 
   const canMarkPresentation = userRole === "attending" || userRole === "resident";
 
-  async function markPresentationComplete(encounterId) {
+  async function changePresentationStatus(encounterId, completedAt) {
     if (!canMarkPresentation) return;
-    const { data, error } = await supabase.rpc("complete_patient_presentation", {
-      target_encounter_id: encounterId,
-    });
+    const { data, error } = completedAt
+      ? await supabase.rpc("undo_patient_presentation", {
+        target_encounter_id: encounterId,
+        expected_completed_at: completedAt,
+      })
+      : await supabase.rpc("complete_patient_presentation", {
+        target_encounter_id: encounterId,
+      });
     if (error) {
       showToast({ title: "Presentation status could not be saved", message: error.message, type: "error" });
       return;
@@ -8453,9 +8407,10 @@ export default function App() {
     setPatients(previous => previous.map(patient => ({
       ...patient,
       encounters: patient.encounters.map(encounter => encounter.id === encounterId
-        ? { ...encounter, presentationCompletedAt: data }
+        ? { ...encounter, presentationCompletedAt: completedAt ? null : data }
         : encounter),
     })));
+    notifyDisplayBoard();
   }
 
   async function markMedicationsReady(encounterId) {
@@ -10050,6 +10005,12 @@ async function markSeenBySocialWork(encounterId) {
 
   async function saveSoapNote(showConfirmation = true, submitFinal = false) {
     if (!selectedPatient || !selectedEncounter || !session?.user?.id || !userRole) return;
+    if (soapBusy || ["signed", "completed"].includes(selectedEncounter.soapStatus) ||
+      selectedEncounter.cancelledAt || selectedEncounter.status === "cancelled") return;
+    if (selectedEncounter.residentSignedAt && userRole !== "attending") return;
+    if (soapEditConflict && (!showConfirmation || !window.confirm(
+      "This note changed on another device. Your unsaved text is still in this chart. Replace the saved text in the fields you edited?"
+    ))) return;
 
     const isOphtho = selectedEncounter.noteType === "ophthalmology" || selectedEncounter.specialtyType === "ophthalmology";
     if (isOphtho && (!canUseOphthoQueueTools || ["completed", "signed"].includes(selectedEncounter.soapStatus))) return;
@@ -10063,13 +10024,8 @@ async function markSeenBySocialWork(encounterId) {
     }
     const currentSoapStatus = submitFinal ? "completed" : selectedEncounter.soapStatus || "draft";
 
-    const authorId = showConfirmation
-      ? session.user.id
-      : (selectedEncounter.soapAuthorId || session.user.id);
-
-    const authorRole = showConfirmation
-      ? userRole
-      : (selectedEncounter.soapAuthorRole || userRole);
+    const authorId = selectedEncounter.soapAuthorId || session.user.id;
+    const authorRole = selectedEncounter.soapAuthorRole || userRole;
 
     const isOphthoEncounter =
       isOphthalmologyEncounter(selectedEncounter);
@@ -10120,7 +10076,12 @@ async function markSeenBySocialWork(encounterId) {
         soapAuthorRole: authorRole,
         soapStatus: currentSoapStatus,
         ophthalmologyNote: isOphthoEncounter ? ophtho : null,
-      }, isOphtho ? { expectedWorkflowVersion: selectedEncounter.workflowVersion ?? 0, expectedSoapStatus: selectedEncounter.soapStatus || "draft" } : {});
+      }, {
+        expectedWorkflowVersion: selectedEncounter.workflowVersion ?? 0,
+        expectedSoapStatus: selectedEncounter.soapStatus || "draft",
+        expectedMedicalSoap: isOphtho ? undefined : savedSoapDraft,
+      });
+      acknowledgeSavedSoapDraft();
 
       setPatients((prev) =>
         prev.map((patient) =>
@@ -10150,71 +10111,56 @@ async function markSeenBySocialWork(encounterId) {
         )
       );
 
-      if (showConfirmation) {
+      if (showConfirmation || lastFailedSoapEdits.current) {
+        lastFailedSoapEdits.current = null;
         showSoapMessage(submitFinal ? "Ophthalmology note submitted as final." : "SOAP note saved.");
       }
     } catch (error) {
+      lastFailedSoapEdits.current = soapEdits;
       if (error.code === "WORKFLOW_CONFLICT") await refreshClinicData?.();
       console.error("Failed to save SOAP note:", error);
-      showSoapMessage(`Failed to save SOAP note: ${error.message}`);
+      showSoapMessage(`Failed to save SOAP note: ${error.message}`, true);
     } finally {
       setSoapBusy(false);
     }
   }
 
-  useEffect(() => {
-    if (
-      activeView !== "chart" ||
-      (!medicalSoapEnabled && selectedEncounter?.specialtyType !== "ophthalmology" && selectedEncounter?.noteType !== "ophthalmology") ||
-      !selectedEncounter?.id ||
-      soapDraft.encounterId !== selectedEncounter.id ||
-      ["signed", "completed"].includes(selectedEncounter.soapStatus) ||
-      ["social_work", "physical_therapy"].includes(selectedEncounter.noteType) ||
-      soapBusy ||
-      soapAutosaveInFlightRef.current
-    ) {
-      return undefined;
+  const autosaveSoapDraft = useEffectEvent(async () => {
+    soapAutosaveInFlightRef.current = true;
+    try {
+      await saveSoapNote(false);
+    } finally {
+      soapAutosaveInFlightRef.current = false;
     }
+  });
+  const soapAutosaveEligible = Boolean(selectedEncounter?.id &&
+    !["signed", "completed"].includes(selectedEncounter.soapStatus) &&
+    (!selectedEncounter.residentSignedAt || userRole === "attending") &&
+    !["social_work", "physical_therapy"].includes(selectedEncounter.noteType) &&
+    !selectedEncounter.cancelledAt && selectedEncounter.status !== "cancelled" &&
+    (medicalSoapEnabled || isOphthalmologyEncounter(selectedEncounter)));
 
-    const isOphthoEncounter =
-      selectedEncounter.noteType === "ophthalmology" ||
-      selectedEncounter.specialtyType === "ophthalmology";
-    const isDirty = isOphthoEncounter
-      ? JSON.stringify(soapDraft.ophthalmologyNote || {}) !==
-          JSON.stringify(selectedEncounter.ophthalmologyNote || {}) ||
-        (soapDraft.notes || "") !== (selectedEncounter.notes || "")
-      : (soapDraft.soapSubjective || "") !== (selectedEncounter.soapSubjective || "") ||
-        (soapDraft.soapObjective || "") !== (selectedEncounter.soapObjective || "") ||
-        (soapDraft.soapAssessment || "") !== (selectedEncounter.soapAssessment || "") ||
-        (soapDraft.soapPlan || "") !== (selectedEncounter.soapPlan || "") ||
-        (soapDraft.notes || "") !== (selectedEncounter.notes || "");
+  useEffect(() => {
+    if (activeView !== "chart" || !soapAutosaveEligible || !soapEdits ||
+      soapEditConflict || soapBusy || soapEdits === lastFailedSoapEdits.current) return;
 
-    if (!isDirty) return undefined;
-
-    const timeout = window.setTimeout(async () => {
-      soapAutosaveInFlightRef.current = true;
-      try {
-        await saveSoapNote(false);
-      } finally {
-        soapAutosaveInFlightRef.current = false;
-      }
-    }, 1500);
-
+    const timeout = window.setTimeout(() => autosaveSoapDraft(), 1500);
     return () => window.clearTimeout(timeout);
-  }, [
-    activeView,
-    medicalSoapEnabled,
-    selectedEncounter,
-    soapBusy,
-    soapDraft,
-  ]);
+  }, [activeView, soapVisitKey, soapAutosaveEligible, soapEdits, soapEditConflict, soapBusy]);
 
   async function updateEncounterWorkflowSafely(encounterId, updates, expectedSoapStatus) {
+    const writesSoap = Object.hasOwn(updates, "soapSubjective");
+    if (writesSoap && soapEditConflict) {
+      throw new Error("This note changed on another device. Review your unsaved text and use Save Draft before signing or submitting.");
+    }
+
     try {
       const updated = await updateEncounterInSupabase(encounterId, updates, {
         expectedWorkflowVersion: selectedEncounter?.workflowVersion ?? 0,
         expectedSoapStatus,
+        expectedMedicalSoap: writesSoap && !isOphthalmologyEncounter(selectedEncounter) ? savedSoapDraft : undefined,
       });
+      if (writesSoap) acknowledgeSavedSoapDraft();
 
       setPatients((prev) => prev.map((patient) => ({
         ...patient,
@@ -10236,7 +10182,7 @@ async function markSeenBySocialWork(encounterId) {
   }
 
   async function submitSoapForUpperLevel() {
-    if (!selectedPatient || !selectedEncounter || !session?.user?.id || !userRole) return;
+    if (!selectedPatient || !selectedEncounter || !session?.user?.id || !canSubmitForUpperLevel || soapBusy) return;
 
     const missingFields = getMissingSoapFields(soapDraft);
     if (missingFields.length > 0) {
@@ -10308,7 +10254,11 @@ async function markSeenBySocialWork(encounterId) {
   }
 
   async function submitSoapForAttending() {
-    if (!selectedPatient || !selectedEncounter || !session?.user?.id || !userRole) return;
+    if (!selectedPatient || !selectedEncounter || !session?.user?.id || !canSubmitForAttending || soapBusy) return;
+
+    const residentSignoff = userRole === "resident"
+      ? { residentSignedBy: session.user.id, residentSignedAt: new Date().toISOString() }
+      : {};
 
     const missingFields = getMissingSoapFields(soapDraft);
     if (missingFields.length > 0) {
@@ -10331,6 +10281,7 @@ async function markSeenBySocialWork(encounterId) {
         notes: soapDraft.notes || "",
         soapAuthorId: authorId,
         soapAuthorRole: authorRole,
+        ...residentSignoff,
         soapStatus: "awaiting_attending",
         ophthalmologyNote:
           selectedEncounter?.specialtyType === "ophthalmology"
@@ -10357,6 +10308,7 @@ async function markSeenBySocialWork(encounterId) {
                     notes: soapDraft.notes || "",
                     soapAuthorId: authorId,
                     soapAuthorRole: authorRole,
+                    ...residentSignoff,
                     soapStatus: "awaiting_attending",
                     soapSavedAt: new Date().toLocaleString(),
                   }
@@ -10367,7 +10319,7 @@ async function markSeenBySocialWork(encounterId) {
         )
       );
 
-      await logAuditEvent("soap_submitted_attending", {
+      await logAuditEvent(userRole === "resident" ? "soap_signed_resident" : "soap_submitted_attending", {
         soapStatus: "awaiting_attending",
       });
       await loadAuditLog();
@@ -10382,7 +10334,7 @@ async function markSeenBySocialWork(encounterId) {
 
   async function signSoapAsUpperLevel() {
     if (!selectedPatient || !selectedEncounter || !session?.user?.id || !userRole) return;
-    if (!canSignAsUpperLevel) return;
+    if (!canSignAsUpperLevel || soapBusy) return;
 
     const missingFields = getMissingSoapFields(soapDraft);
     if (missingFields.length > 0) {
@@ -10558,7 +10510,7 @@ async function markSeenBySocialWork(encounterId) {
 
   async function signSoapAsAttending() {
     if (!selectedPatient || !selectedEncounter || !session?.user?.id || !userRole) return;
-    if (!canSignAsAttending) return;
+    if (!canSignAsAttending || soapBusy) return;
 
     const missingFields = getMissingSoapFields(soapDraft);
     if (missingFields.length > 0) {
@@ -10597,7 +10549,7 @@ async function markSeenBySocialWork(encounterId) {
               ...(soapDraft.ophthalmologyNote || {}),
             }
             : null,
-      }, "awaiting_attending");
+      }, selectedEncounter.soapStatus || "draft");
 
       setPatients((prev) =>
         prev.map((patient) =>
@@ -10644,10 +10596,72 @@ async function markSeenBySocialWork(encounterId) {
   }
 
 
+  async function saveOwnSignaturePin(pin) {
+    const { error } = userRole === "resident"
+      ? await supabase.rpc("set_resident_signature_pin", { raw_pin: pin })
+      : await supabase.rpc("set_signature_pin", { target_user_id: session.user.id, raw_pin: pin });
+    if (error) throw error;
+    await loadProfiles();
+  }
+
+  async function signSoapAsResidentWithPin(residentId, pin) {
+    if (!medicalSoapEnabled || !canSignWithResidentPin || soapBusy || !/^[0-9]{4}$/.test(pin)) return false;
+    if (soapEdits || soapEditConflict) {
+      showSoapMessage("Save the draft before asking the resident to sign with their PIN.");
+      return false;
+    }
+
+    const missingFields = getMissingSoapFields(soapDraft);
+    if (missingFields.length) {
+      showSoapMessage(`Complete before signing: ${missingFields.join(", ")}`);
+      return false;
+    }
+
+    try {
+      setSoapBusy(true);
+      setSoapUiMessage("Verifying resident PIN...");
+      const noteFields = ["soapSubjective", "soapObjective", "soapAssessment", "soapPlan", "notes"];
+      const { data, error } = await supabase.rpc("sign_medical_soap_as_resident", {
+        target_encounter_id: selectedEncounter.id,
+        resident_id: residentId,
+        raw_pin: pin,
+        expected_workflow_version: selectedEncounter.workflowVersion ?? 0,
+        reviewed_note: noteFields.map((field) => soapDraft[field] || ""),
+      });
+      if (error) throw error;
+      if (data.error) {
+        showSoapMessage(data.error);
+        return false;
+      }
+
+      setPatients((previous) => previous.map((patient) => patient.id !== selectedPatient.id
+        ? patient
+        : {
+          ...patient,
+          encounters: patient.encounters.map((encounter) => encounter.id !== selectedEncounter.id
+            ? encounter
+            : {
+              ...encounter,
+              residentSignedAt: data.signed_at,
+              residentSignedBy: residentId,
+              workflowVersion: data.workflow_version,
+              soapStatus: "awaiting_attending",
+            }),
+        }));
+      showSoapMessage("SOAP note signed by resident. Awaiting attending signature.");
+      return true;
+    } catch (error) {
+      showSoapMessage(`Failed to sign SOAP: ${error.message}`);
+      return false;
+    } finally {
+      setSoapBusy(false);
+    }
+  }
+
   async function signSoapAsAttendingWithPin(attendingId, pin) {
     if (!selectedPatient || !selectedEncounter) return false;
-    if (!canSignWithAttendingPin) return false;
-    if (!attendingId || pin.length !== 4) return false;
+    if (!canSignWithAttendingPin || soapBusy || !medicalSoapEnabled) return false;
+    if (!attendingId || !/^[0-9]{4}$/.test(pin)) return false;
 
     const missingFields = getMissingSoapFields(soapDraft);
     if (missingFields.length > 0) {
@@ -10656,12 +10670,14 @@ async function markSeenBySocialWork(encounterId) {
     }
 
     try {
+      setSoapBusy(true);
+      setSoapUiMessage("Verifying attending PIN...");
       const attending = profiles.find(
         (a) => String(a.id) === String(attendingId)
       );
 
-      if (!attending) {
-        showSoapMessage("Attending not found.");
+      if (attending?.role !== "attending" || attending.approval_status !== "approved") {
+        showSoapMessage("Select an approved attending.");
         return false;
       }
 
@@ -11388,7 +11404,7 @@ async function markSeenBySocialWork(encounterId) {
                     </select>
                   ) : null}
 
-                  {authRole === "attending" ? (
+                  {["attending", "resident"].includes(authRole) ? (
                     <>
                       <input
                         type="password"
@@ -11498,7 +11514,7 @@ async function markSeenBySocialWork(encounterId) {
 
   if (userRole === "former_leadership") {
     return <FormerLeadershipWorkspace key={session.user.id}
-      onSignOut={handleSignOut} patients={patients} programEntries={programEntries}
+      onSignOut={signOutWithSoapDraftCheck} patients={patients} programEntries={programEntries}
       womensHealthEventDate={womensHealthSettings.eventDate} />;
   }
 
@@ -11691,7 +11707,7 @@ async function markSeenBySocialWork(encounterId) {
 
 
         <div>
-          {activeView === "dashboard" && (
+          {activeView === "dashboard" && userRole !== "resident" && (
             <DashboardView
               isLeadershipView={isLeadershipView}
               canViewAnalytics={false}
@@ -11923,10 +11939,12 @@ async function markSeenBySocialWork(encounterId) {
             />
           )}
 
-          {(activeView === "queue" || activeView === "pharmacy-queue") && (
+          {(activeView === "queue" || (activeView === "pharmacy-queue" && userRole !== "resident")) && (
             <QueueView
               womensHealthEventDate={womensHealthSettings.eventDate}
               queueMode={activeView === "pharmacy-queue" ? "pharmacy" : "general"}
+              medicalSoapEnabled={medicalSoapEnabled}
+              onSaveSignaturePin={activeView === "queue" && ["attending", "resident"].includes(userRole) ? saveOwnSignaturePin : undefined}
               userRole={userRole}
               searchForm={searchForm}
               waitingEncounterRows={waitingEncounterRows}
@@ -11951,7 +11969,7 @@ async function markSeenBySocialWork(encounterId) {
               ROOM_OPTIONS={roomDropdownOptions}
               onAssignFromQueue={assignEncounterFromQueue}
               onMarkLwobs={markQueuePatientLwobs}
-              onCompletePresentation={activeView === "queue" && canMarkPresentation ? markPresentationComplete : undefined}
+              onChangePresentation={activeView === "queue" && canMarkPresentation ? changePresentationStatus : undefined}
               onMarkMedicationsReady={markMedicationsReady}
               onMarkPatientSentToPharmacy={markPatientSentToPharmacy}
               onClearPharmacyStatus={clearPharmacyStatus}
@@ -11997,7 +12015,7 @@ async function markSeenBySocialWork(encounterId) {
             />
           )}
 
-          {activeView === "board" && (
+          {activeView === "board" && userRole !== "resident" && (
             <RoomBoard
               ROOM_OPTIONS={ROOM_OPTIONS}
               selectedClinicDate={boardClinicDate}
@@ -12024,7 +12042,7 @@ async function markSeenBySocialWork(encounterId) {
               selectedEncounter={selectedEncounter}
               openPatientChart={openPatientChart}
               isLeadershipView={canManageRooms}
-              onCompletePresentation={canMarkPresentation ? markPresentationComplete : undefined}
+              onChangePresentation={canMarkPresentation ? changePresentationStatus : undefined}
               updateEncounterStatus={updateEncounterStatus}
               onMarkLwobs={markQueuePatientLwobs}
               leadershipActionLocked={leadershipActionLocked}
@@ -12155,6 +12173,9 @@ async function markSeenBySocialWork(encounterId) {
               canSignAsUpperLevel={canSignAsUpperLevel}
               canSignAsAttending={canSignAsAttending}
               canSignWithAttendingPin={canSignWithAttendingPin}
+              canSignWithResidentPin={canSignWithResidentPin}
+              soapPinProviders={soapPinProviders}
+              signSoapAsResidentWithPin={signSoapAsResidentWithPin}
               signSoapAsUpperLevel={signSoapAsUpperLevel}
               signSoapAsAttending={signSoapAsAttending}
               canSubmitForUpperLevel={canSubmitForUpperLevel}
@@ -12162,6 +12183,9 @@ async function markSeenBySocialWork(encounterId) {
               submitSoapForUpperLevel={submitSoapForUpperLevel}
               submitSoapForAttending={submitSoapForAttending}
               soapBusy={soapBusy}
+              soapActionBusy={soapBusy && !soapAutosaveInFlightRef.current}
+              soapHasUnsavedEdits={Boolean(soapEdits)}
+              soapEditConflict={soapEditConflict}
               soapUiMessage={soapUiMessage}
               formatRoleLabel={formatRoleLabel}
               canReopenSoap={canReopenSoap}
@@ -12174,7 +12198,6 @@ async function markSeenBySocialWork(encounterId) {
               attendingSignerName={attendingSignerName}
               activeStudents={activeStudents}
               activeUpperLevels={activeUpperLevels}
-              activeAttendings={activeAttendings}
               signSoapAsAttendingWithPin={signSoapAsAttendingWithPin}
               soapDraft={soapDraft}
               updateSoapDraftField={updateSoapDraftField}

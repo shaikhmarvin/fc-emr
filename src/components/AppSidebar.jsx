@@ -142,6 +142,17 @@ export default function AppSidebar({
                 </button>
               </div>
             </div>
+          ) : userRole === "resident" ? (
+            <div className="space-y-2">
+              <SectionLabel>Workflow</SectionLabel>
+              <button onClick={() => handleViewChange("queue")} className={getNavItemClass("queue")}>
+                General Clinic Queue
+              </button>
+              <SectionLabel>Clinical</SectionLabel>
+              <button onClick={() => handleViewChange("formulary")} className={getNavItemClass("formulary")}>
+                Formulary
+              </button>
+            </div>
           ) : userRole === "pharmacy" ? (
             <div className="space-y-2">
               <SectionLabel>Workflow</SectionLabel>
@@ -170,7 +181,6 @@ export default function AppSidebar({
                 {(isLeadershipView ||
                   userRole === "undergraduate" ||
                   userRole === "upper_level" ||
-    userRole === "resident" ||
                   userRole === "attending" ||
                   canRefillAccess) && (
                     <button

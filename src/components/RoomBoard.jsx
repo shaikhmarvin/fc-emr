@@ -110,7 +110,7 @@ export default function RoomBoard({
   isLeadershipView,
   updateEncounterStatus,
   onMarkLwobs,
-  onCompletePresentation,
+  onChangePresentation,
   leadershipActionLocked,
   SPECIALTY_ROOM_RULES,
   todayStaffRoster,
@@ -697,18 +697,18 @@ export default function RoomBoard({
                 key={primaryEncounter.id}
                 encounter={primaryEncounter}
                 patientName={getPatientBoardName(primaryPatient)}
-                onComplete={onCompletePresentation}
+                onChange={onChangePresentation}
               />
             )}
-            {onCompletePresentation && visibleGrayRows
-              .filter(({ encounter }) => canCompletePresentation(encounter) && !encounter.presentationCompletedAt)
+            {onChangePresentation && visibleGrayRows
+              .filter(({ encounter }) => canCompletePresentation(encounter))
               .map(({ patient, encounter }) => (
                 <div key={encounter.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span>{getPatientBoardName(patient)}</span>
                   <PresentationButton
                     encounter={encounter}
                     patientName={getPatientBoardName(patient)}
-                    onComplete={onCompletePresentation}
+                    onChange={onChangePresentation}
                   />
                 </div>
               ))}

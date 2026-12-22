@@ -42,7 +42,7 @@ export async function signUp(email, password, profileData) {
     throw profileSetupError;
   }
 
-  if (profileData.role === "attending" && profileData.signature_pin) {
+  if (["attending", "resident"].includes(profileData.role) && profileData.signature_pin) {
     let session = data.session;
 
     if (!session) {
@@ -61,10 +61,10 @@ export async function signUp(email, password, profileData) {
       session = signInData.session;
     }
 
-    const { error: pinError } = await supabase.rpc("set_signature_pin", {
-      target_user_id: user.id,
-      raw_pin: profileData.signature_pin,
-    });
+    const pinArgs = { raw_pin: profileData.signature_pin };
+    const { error: pinError } = profileData.role === "resident"
+      ? await supabase.rpc("set_resident_signature_pin", pinArgs)
+      : await supabase.rpc("set_signature_pin", { ...pinArgs, target_user_id: user.id });
 
     if (pinError) throw pinError;
   }
