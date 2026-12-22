@@ -4841,9 +4841,6 @@ export default function App() {
   const canSignWithAttendingPin = canUseAttendingPin(userRole, selectedEncounter);
   const canSignWithResidentPin = ["student", "upper_level"].includes(userRole) &&
     canUpperLevelSignSoap("resident", selectedEncounter);
-  const soapPinProviders = profiles
-    .filter((profile) => ["attending", "resident"].includes(profile.role) && profile.approval_status === "approved")
-    .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
   const canSubmitForUpperLevel = canSubmitSoapForUpperLevel(
     userRole,
     selectedEncounter
@@ -5450,6 +5447,9 @@ export default function App() {
   }, [clinicSummary, clinicSummaryStorageKey]);
 
   const [profiles, setProfiles] = useState([]);
+  const soapPinProviders = profiles
+    .filter((profile) => ["attending", "resident"].includes(profile.role) && profile.approval_status === "approved")
+    .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
   const [loadingProfiles, setLoadingProfiles] = useState(false);
   const [savingProfileId, setSavingProfileId] = useState(null);
   const [profilesMessage, setProfilesMessage] = useState("");
